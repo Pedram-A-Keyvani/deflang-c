@@ -1,0 +1,21 @@
+use core
+
+items is [3, 9, 2]
+add 10 to items
+say count of items
+say sum of items
+say largest of items
+other is items
+add 1 to other
+say count of items
+say count of other
+for each x in items : say x
+for each x in items : x is x * 2
+say sum of items
+for each n in numbers from 3 to 1 : say n
+nested is []
+add items to nested
+add 5 to items
+say count of items
+for each inner in nested : say count of inner
+say count of numbers from 1 to 5

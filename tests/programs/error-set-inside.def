@@ -1,0 +1,4 @@
+use core
+
+x is 1
+say x if x otherwise x is 2

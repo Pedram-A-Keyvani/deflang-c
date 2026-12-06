@@ -1,0 +1,94 @@
+/* The def-lang compiler: reads a program and its libraries, and writes C.
+ * Everything it allocates lives until it exits, so nothing is ever freed twice
+ * or used after being freed. */
+#ifndef DEFLANG_H
+#define DEFLANG_H
+#include <stdbool.h>
+#include <stddef.h>
+
+/* memory.c */
+void *take(size_t size); /* zeroed */
+typedef struct { void **at; size_t length, room; } List;
+void push(List *list, void *item);
+typedef struct { char *at; size_t length, room; } Text;
+void add(Text *text, const char *format, ...) __attribute__((format(printf, 2, 3)));
+char *copy(const char *from, size_t length);
+char *form(const char *format, ...) __attribute__((format(printf, 1, 2)));
+
+/* source.c */
+typedef struct Line Line;
+struct Line {
+    const char *file, *text; /* the text without its indentation */
+    int number, indent;
+    List below; /* of Line: the lines indented under it */
+};
+typedef enum { WORD, NUMBER, STRING, MARK } Kind;
+typedef struct { Kind kind; const char *text; } Token;
+typedef struct { Token *at; int length; } Tokens;
+_Noreturn void fail(const Line *line, const char *format, ...) __attribute__((format(printf, 2, 3)));
+List read_file(const char *path); /* the lines of level 0 */
+Tokens tokens_of(const Line *line, const char *text);
+
+/* words.c */
+typedef enum { DEF, CCODE, SET, CHOOSE, EACH, REPEAT, WHILE } Does;
+typedef struct { const char *given[8]; const char *gives; List among; Line *line; } Version; /* among: the kinds a value is one of */
+typedef struct {
+    Does does;
+    List patterns; /* of Tokens */
+    Line *line;    /* its header: the body is below it */
+    int level;     /* a word of a lower level is looser */
+    int takes;     /* A0, A1, ... */
+    bool naming;   /* A0 is the name of a variable, which gets what the word gives */
+    List versions; /* of Version, for CCODE */
+    int number;
+    struct Body *body; /* for DEF */
+} Word;
+typedef struct {
+    List words;  /* of Word, loosest first */
+    List shared; /* of Line: C that a library's words share */
+    List main;   /* of Line: the program's own lines */
+    const char *libraries; /* the folder of the standard libraries */
+} Program;
+Program *load(const char *file, const char *libraries);
+bool is_slot(const char *text, int *number);
+
+/* read.c */
+typedef struct { List names; int parameters; } Scope;
+typedef enum { INTEGER, REAL, STRING_VALUE, VARIABLE, LIST_VALUE, CALL, ASSIGN, PICK, LOOP, TIMES, WHILE_LOOP } What;
+typedef struct Node Node;
+struct Node {
+    What what;
+    const char *text; /* a literal as written */
+    int variable;
+    Word *word;
+    Node **at; /* arguments */
+    int length;
+    int id;
+    List block;    /* of Statement: what runs for each item, or when a question is true */
+};
+typedef struct { Line *line; Node *node; bool question; List block; } Statement;
+List read_body(Program *program, List *lines, Scope *scope);
+int node_count(void);
+
+/* kinds.c: what kinds of value can be where, worked out before running */
+typedef unsigned Kinds; /* a bit for each tag of the runtime */
+enum { NOTHING = 1 << 1, BOOL = 1 << 2, INT = 1 << 3, FLOAT = 1 << 4, TEXT = 1 << 5, LIST = 1 << 6, TABLE = 1 << 7, RANGE = 1 << 8 };
+#define ANY (NOTHING | BOOL | INT | FLOAT | TEXT | LIST | TABLE)
+typedef struct Body { List lines; Scope scope; int first, last; } Body; /* its nodes are numbered first..last */
+/* a word for one kind of value in each argument */
+typedef struct { Word *word; Body *body; Kinds *given, *variables, *nodes, result; int number; } Instance;
+typedef struct { Program *program; List instances; /* the program's own lines first */ bool changed; } Types;
+Types *work_out(Program *program);
+Kinds kinds_of(const Instance *instance, const Node *node);
+Kinds takes(const char *kind);  /* what `given KIND` accepts */
+Kinds gives(const Version *version);
+int version_for(const Word *word, const Kinds *given, bool *certain); /* the first that can; -1: none */
+Instance *instance_for(Types *types, Word *word, const Kinds *given);
+int combinations(const Kinds *given, int count);                   /* of one kind each */
+void combination(const Kinds *given, int count, int n, Kinds *one); /* the n-th of them */
+char *report(const Types *types); /* what was worked out, to be read */
+#define MOST 16 /* more combinations than this share one function that takes anything */
+
+/* emit.c */
+char *translate(Program *program);
+#endif

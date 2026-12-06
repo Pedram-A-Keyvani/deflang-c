@@ -1,0 +1,43 @@
+use core
+
+nums is [3, 9, 2]
+say first of nums
+say last of nums
+say smallest of nums
+say largest of nums
+say average of [2, 4, 9]
+say average of [1, 2]
+say nums # 2
+say nums No. 3
+say nums joined with ", "
+say ["milk", 5, "eggs"] joined with "-"
+items is ["milk", "eggs", "milk"]
+remove "milk" from items
+say items
+say "hello" contains "ell"
+say "hello" contains "xyz"
+say nums contains 9
+say nums contains 4
+say "Hi There 5" in upper case
+say "Hi There 5" in lower case
+say "/admin/users" starts with "/admin/"
+say "/admin/users" starts with "/user"
+say "visits, time ,  x" split by ","
+say "/admin//" without "/" at the end
+say count of ("a,b,,c" split by ",")
+none is []
+is none empty?
+    say "none is empty"
+nums is empty?
+    say "nums is empty"
+is nums empty?
+    say "nums is empty"
+none is empty?
+    say "again, none is empty"
+roll is random number between 1 and 6
+say both roll >= 1 and roll <= 6
+say random number between 5 and 5
+pick is random item of ["a", "b", "c"]
+say either pick = "a" or (either pick = "b" or pick = "c")
+say count of today
+say count of time

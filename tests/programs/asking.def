@@ -1,0 +1,6 @@
+use core
+
+give weight
+give name
+say weight * 2
+say "hi " name

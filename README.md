@@ -1,0 +1,144 @@
+# deflang
+
+A phrase-based language that compiles to one native executable. The compiler is
+small and written in C; the words are in libraries.
+
+```console
+make
+./deflang run examples/times-table
+./deflang build examples/bmi bmi
+./deflang c examples/fib.def        # the C it writes
+./deflang kinds examples/fib.def    # the kinds of value it worked out
+make check
+```
+
+It needs `make` and `gcc`, and the `deflang-lib` folder beside this one.
+
+## The language
+
+A program is a file of lines. `use` brings in a library.
+
+```
+use core
+
+def fibonacci A0
+    lower is A0 - 1
+    lowest is A0 - 2
+    A0 if A0 < 2 otherwise fibonacci lower + fibonacci lowest
+
+give size
+say fibonacci size
+```
+
+- **A word** is a phrase with a body. `A0`, `A1`, ... stand for what it is given.
+- **A body's value** is that of its last line that has one.
+- **A name** exists in the body that sets it. A word cannot set what it was given.
+- **Lists and tables** are copied when a name or another list or table keeps them.
+- **A question** is a line ending in `?`; the lines indented under it run if it is true.
+- **A loop** takes what follows `:`, or the lines indented under it.
+
+### Writing a word
+
+In def-lang:
+
+```
+def A0 squared
+    A0 * A0
+```
+
+Or in C, one version for each kind of value it takes. The first that fits runs.
+
+```
+ccode A0 > A1
+    given int, int, gives bool
+        return A0 > A1;
+    given value, value, gives bool
+        return dl_compare(A0, A1, where) > 0;
+```
+
+| After `given` and `gives` | In C |
+|---|---|
+| `int`, `bool`, `float` | `int64_t`, `bool`, `double` |
+| `text`, `list`, `table` | `dl_text`, `dl_list`, `dl_table` |
+| `value` | `dl_value`, of any kind |
+| `range` (after `gives`) | `dl_range(first, last)` |
+| `int or float or text` (after `gives`) | `dl_value`, of one of those kinds |
+| `nothing` | `given nothing`: the word takes nothing |
+
+A C body borrows what it is given, and what it returns is the caller's: use
+`dl_keep` to return something it was given. `where` says which line used the word,
+for `dl_error(where, ...)`. A `cshared` block holds C that words share.
+
+### Which word reads a line
+
+A word defined earlier is looser: a line is split by it first. So `use` order in
+`core.def` in `deflang-lib` is the order of precedence. `beside` puts a word on the same level as
+the one before it, where words group from the left:
+
+```
+ccode A0 + A1
+    ...
+beside ccode A0 - A1
+    ...
+```
+
+`naming` before `ccode` makes A0 the name of a variable: the word gets the name as a
+text, and the name gets what the word gives. `give` is written that way.
+
+Phrases written one under another, with no body between, share the next body.
+
+### Kinds
+
+Before writing C, the compiler works out what kinds of value can be where, from the
+`given` lines of C words and by following def-lang words into their bodies, once for
+each combination of kinds they are given. Where a value can only be a whole number,
+a number or a truth, it becomes a plain C one.
+
+### What the compiler does itself
+
+Only what needs part of a line to wait, or a name to be set: `forms.def` in `deflang-lib` gives
+the words for **set**, **choose**, **each**, **repeat** and **while**.
+
+## The library
+
+`deflang-lib` (the folder beside this one, or `DEFLANG_LIB`) holds every word. The rule: **a word is written in def-lang unless it cannot be**.
+C is for what def-lang is built on (arithmetic, text and list access, the clock, chance)
+and for the few words whose speed matters (`sum of`, `largest of`, comparisons). Words
+that only combine other words, like `average of`, `first of`, `last of`, `random item of`,
+`is between` and `is empty`, are def-lang. One word has one body.
+
+An error inside a library word is reported at the line of the program that used it.
+
+## Layout
+
+| Folder | Holds |
+|---|---|
+| `src/` | the compiler: lines, words, reading, working out kinds, writing C |
+| `runtime/` | what every executable carries: values, memory, errors |
+| `examples/` | sample programs |
+| `tests/` | programs with the output they must give |
+
+## Memory safety
+
+- The compiler never frees memory while it runs, so it cannot use memory after
+  freeing it.
+- Executables count references. Tests fail if a run leaves an object unfreed.
+- To test under the compiler's memory checkers:
+
+```console
+DEFLANG_CFLAGS="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all" make check
+```
+
+C bodies in libraries are trusted: nothing checks that they follow the rules above.
+
+## Not there yet
+
+- Kinds are not followed into lists and tables: what comes out of one is checked
+  while running, and every item takes the room of any value.
+- Not yet ported from the old library: files, web, server, `every … seconds`,
+  `A0 means A1`, the `is a number` questions, `fail with`, `or if that fails`,
+  `as json`/`as html`, templates, number words and `A0 over A1`.
+- Words that keep code for later, and libraries that change how lines are read.
+- Capital letters: `in upper case` and `in lower case` change English letters only.
+- Libraries are found beside the program or in `deflang-lib` (or `DEFLANG_LIB`); there is no installing.
+- Editor support.

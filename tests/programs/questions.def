@@ -1,0 +1,13 @@
+use core
+
+def verdict for A0
+    is A0 < 18.5?
+        "underweight"
+    is A0 between 18.5 and 25?
+        "healthy"
+    is A0 >= 25?
+        "overweight"
+
+say verdict for 12
+say verdict for 22
+say verdict for 30

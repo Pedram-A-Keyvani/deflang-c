@@ -1,0 +1,11 @@
+use core
+
+total is 0
+for each n in numbers from 1 to 4
+    total is total + n
+    say total
+say 10 - -3
+say (1 + 2) * 3
+say length of "héllo"
+for each w in words of "  one two   three "
+    say w

@@ -1,0 +1,6 @@
+use core
+
+def f A0
+    A0 is 2
+
+f 1

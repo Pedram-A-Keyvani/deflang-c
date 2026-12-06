@@ -1,0 +1,4 @@
+use core
+
+x is 2.5
+for each n in x : say n

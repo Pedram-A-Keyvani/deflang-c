@@ -1,0 +1,31 @@
+use core
+
+m is [1, 2, 3]
+add "four" to m
+add 5.5 to m
+say m
+say count of m
+for each x in m : say x
+n is [1, 2]
+for each x in n : x is "was " x
+say n
+e is []
+for each x in e : say x
+say e
+w is words of "b a c"
+for each x in w : x is 7
+say w
+say sum of w
+say largest of [2, 9.5, "11"]
+say [1, [2, "a"], []] = [1, [2, "a"], []]
+l is []
+for each i in numbers from 1 to 20 : add i to l
+add "z" to l
+say l
+copy is l
+add 1 to copy
+say count of l
+say count of copy
+q is [[1]]
+for each inner in q : add 2 to inner
+say q

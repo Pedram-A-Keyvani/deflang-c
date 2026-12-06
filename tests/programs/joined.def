@@ -1,0 +1,7 @@
+use core
+
+n is 4
+say "n is " n
+say n " times 7 = " n * 7
+say "a" 1 + 1
+say 2.5 " and " 3

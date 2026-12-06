@@ -1,0 +1,216 @@
+/* Reading a line: the loosest word that fits splits it, and its arguments are read
+ * the same way. A name the body sets is that variable. */
+#include "deflang.h"
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct { Program *program; Scope *scope; Line *line; Tokens tokens; Node **memo; char *done; long steps; } Reading;
+
+static int made; /* nodes, so far */
+int node_count(void) { return made; }
+static Node *node(What what, const char *text, int length) {
+    Node *n = take(sizeof *n);
+    n->what = what, n->text = text, n->length = length, n->id = ++made;
+    n->at = take(length * sizeof *n->at);
+    return n;
+}
+static int find(Scope *scope, const char *name) {
+    for (size_t i = 0; i < scope->names.length; i++)
+        if (!strcmp(scope->names.at[i], name)) return i;
+    return -1;
+}
+static bool is(Token token, const char *text) { return token.kind != STRING && !strcmp(token.text, text); }
+static int step(Token token) { return is(token, "(") || is(token, "[") ? 1 : is(token, ")") || is(token, "]") ? -1 : 0; }
+static bool balanced(Reading *r, int from, int to) {
+    int depth = 0;
+    for (int i = from; i < to; i++)
+        if ((depth += step(r->tokens.at[i])) < 0) return false;
+    return !depth;
+}
+
+static Node *expression(Reading *r, int from, int to);
+
+/* matches pattern[p..] against tokens[t..to); `split` is where its first fixed word fell */
+static bool match(Reading *r, Word *word, Tokens *pattern, int p, int t, int to, Node **arguments, int *split) {
+    if (p == pattern->length) return t == to;
+    if (t >= to) return false;
+    if (++r->steps > 2000000) fail(r->line, "the line is too tangled to read; add parentheses");
+    Token wanted = pattern->at[p], found = r->tokens.at[t];
+    int n;
+    if (!is_slot(wanted.text, &n)) {
+        if (!is(found, wanted.text)) return false;
+        if (*split < 0) *split = t;
+        return match(r, word, pattern, p + 1, t + 1, to, arguments, split);
+    }
+    if (wanted.kind == STRING) {
+        if (found.kind != STRING) return false;
+        arguments[n] = node(STRING_VALUE, found.text, 0);
+        if (*split < 0) *split = t;
+        return match(r, word, pattern, p + 1, t + 1, to, arguments, split);
+    }
+    bool name = n == 0 && (word->does == SET || word->does == EACH || word->naming);
+    if (name) {
+        if (found.kind != WORD) return false;
+        int variable = find(r->scope, found.text);
+        if (variable < 0) return false;
+        arguments[n] = node(VARIABLE, found.text, 0);
+        arguments[n]->variable = variable;
+        return match(r, word, pattern, p + 1, t + 1, to, arguments, split);
+    }
+    if (p + 1 == pattern->length) return (arguments[n] = expression(r, t, to)) != NULL;
+    Token next = pattern->at[p + 1];
+    /* a phrase that begins with an argument groups from the left: a - b - c */
+    bool from_right = p == 0 && (word->does == DEF || word->does == CCODE);
+    for (int k = 1; k < to - t; k++) {
+        int at = from_right ? to - k : t + k;
+        bool fits = next.kind == STRING && is_slot(next.text, NULL) ? r->tokens.at[at].kind == STRING
+                    : is_slot(next.text, NULL) || is(r->tokens.at[at], next.text);
+        if (!fits || !balanced(r, t, at)) continue;
+        int before = *split;
+        if ((arguments[n] = expression(r, t, at)) && match(r, word, pattern, p + 1, at, to, arguments, split)) return true;
+        *split = before;
+    }
+    return false;
+}
+
+/* the first level, loosest first, with a word that fits; `without` words are left off the pattern's end */
+static Node *phrase(Reading *r, int from, int to, bool block) {
+    List *words = &r->program->words;
+    for (size_t i = 0; i < words->length;) {
+        int level = ((Word *)words->at[i])->level, best = -1;
+        Node *chosen = NULL;
+        for (; i < words->length && ((Word *)words->at[i])->level == level; i++) {
+            Word *word = words->at[i];
+            if (block && word->does != EACH && word->does != REPEAT && word->does != WHILE) continue;
+            for (size_t k = 0; k < word->patterns.length; k++) {
+                Tokens pattern = *(Tokens *)word->patterns.at[k];
+                if (block) pattern.length -= 2; /* for each x in y : body, with the body below */
+                if (pattern.length <= 0) continue;
+                Node *arguments[8] = {0};
+                int split = -1;
+                if (!match(r, word, &pattern, 0, from, to, arguments, &split) || split <= best) continue;
+                What what = word->does == SET ? ASSIGN : word->does == CHOOSE ? PICK : word->does == EACH ? LOOP : word->does == REPEAT ? TIMES : word->does == WHILE ? WHILE_LOOP : CALL;
+                chosen = node(what, NULL, word->takes);
+                chosen->word = word;
+                memcpy(chosen->at, arguments, word->takes * sizeof *arguments);
+                best = split;
+            }
+        }
+        if (chosen) return chosen;
+    }
+    return NULL;
+}
+
+static Node *simple(Reading *r, int from, int to) {
+    Token *token = &r->tokens.at[from];
+    if (to - from == 1) {
+        if (token->kind == NUMBER) return node(strchr(token->text, '.') ? REAL : INTEGER, token->text, 0);
+        if (token->kind == STRING) return node(STRING_VALUE, token->text, 0);
+        if (token->kind == WORD && find(r->scope, token->text) >= 0) {
+            Node *n = node(VARIABLE, token->text, 0);
+            n->variable = find(r->scope, token->text);
+            return n;
+        }
+    }
+    if (to - from >= 2 && is(*token, "(") && is(r->tokens.at[to - 1], ")") && balanced(r, from + 1, to - 1))
+        return expression(r, from + 1, to - 1);
+    if (to - from >= 2 && is(*token, "[") && is(r->tokens.at[to - 1], "]") && balanced(r, from + 1, to - 1)) {
+        List items = {0};
+        for (int start = from + 1, at = start, depth = 0; to - from > 2 && at < to; at++) {
+            depth += step(r->tokens.at[at]);
+            if (at < to - 1 && (depth || !is(r->tokens.at[at], ","))) continue;
+            Node *item = at > start ? expression(r, start, at) : NULL;
+            if (!item) return NULL;
+            push(&items, item);
+            start = at + 1;
+        }
+        Node *n = node(LIST_VALUE, NULL, items.length);
+        if (items.length) memcpy(n->at, items.at, items.length * sizeof *n->at);
+        return n;
+    }
+    return NULL;
+}
+
+static Node *expression(Reading *r, int from, int to) {
+    if (from >= to) return NULL;
+    size_t key = (size_t)from * (r->tokens.length + 1) + to;
+    if (!r->done[key]) {
+        r->done[key] = 1;
+        Node *n = simple(r, from, to);
+        r->memo[key] = n ? n : phrase(r, from, to, false);
+    }
+    return r->memo[key];
+}
+
+/* the names a body sets: wherever a line, or what follows a `:`, starts like a word that sets one */
+static void names(Program *program, List *lines, Scope *scope) {
+    for (size_t i = 0; i < lines->length; i++) {
+        Line *line = lines->at[i];
+        Tokens tokens = tokens_of(line, line->text);
+        bool question = tokens.length && is(tokens.at[tokens.length - 1], "?");
+        for (int start = 0; start < tokens.length && !question; start++) {
+            if (start && !is(tokens.at[start - 1], ":")) continue;
+            for (size_t w = 0; w < program->words.length; w++) {
+                Word *word = program->words.at[w];
+                if (word->does != SET && word->does != EACH && !word->naming) continue;
+                for (size_t k = 0; k < word->patterns.length; k++) {
+                    Tokens *pattern = word->patterns.at[k];
+                    int t = start, p = 0, n;
+                    while (p < pattern->length && t < tokens.length && !is_slot(pattern->at[p].text, &n) && is(tokens.at[t], pattern->at[p].text)) p++, t++;
+                    if (p == pattern->length || t >= tokens.length || !is_slot(pattern->at[p].text, &n) || n || tokens.at[t].kind != WORD) continue;
+                    const char *name = tokens.at[t].text;
+                    bool followed = p + 1 == pattern->length ? t + 1 == tokens.length : t + 1 < tokens.length && is(tokens.at[t + 1], pattern->at[p + 1].text);
+                    if (followed && find(scope, name) < 0) push(&scope->names, (void *)name);
+                }
+            }
+        }
+        names(program, &line->below, scope);
+    }
+}
+
+/* Setting a name is a line's own work, or the work of a loop: in the middle of a line
+ * it could free a value the line is still using. */
+static void in_place(Line *line, Node *node, bool alone) {
+    bool loop = node->what == LOOP || node->what == TIMES || node->what == WHILE_LOOP;
+    bool sets = node->what == ASSIGN || loop || (node->what == CALL && node->word->naming);
+    if (sets && !alone) fail(line, "a name cannot be set in the middle of a line");
+    for (int i = 0; i < node->length; i++)
+        if (node->at[i]) in_place(line, node->at[i], loop && i == node->length - 1);
+}
+
+static List statements(Program *program, List *lines, Scope *scope) {
+    List read = {0};
+    for (size_t i = 0; i < lines->length; i++) {
+        Line *line = lines->at[i];
+        Reading r = {program, scope, line, tokens_of(line, line->text), NULL, NULL, 0};
+        size_t cells = (size_t)(r.tokens.length + 1) * (r.tokens.length + 1);
+        r.memo = take(cells * sizeof *r.memo);
+        r.done = take(cells);
+        Statement *statement = take(sizeof *statement);
+        statement->line = line;
+        int to = r.tokens.length, from = 0;
+        if (to && is(r.tokens.at[to - 1], "?")) {
+            statement->question = true;
+            to--;
+            if (to > 1 && is(r.tokens.at[0], "is")) from = 1;
+            statement->node = expression(&r, from, to);
+        } else if (line->below.length) {
+            statement->node = phrase(&r, 0, to, true);
+        } else statement->node = expression(&r, 0, to);
+        if (!statement->node && !statement->question && line->below.length && expression(&r, 0, to)) fail(line, "only a loop or a question has lines under it");
+        if (!statement->node) fail(line, "cannot read this line: no word fits it, or it uses a name that is never set");
+        in_place(line, statement->node, !statement->question);
+        if (line->below.length) {
+            List below = statements(program, &line->below, scope);
+            if (statement->question) statement->block = below;
+            else statement->node->block = below;
+        } else if (statement->question) fail(line, "a question needs lines indented under it");
+        push(&read, statement);
+    }
+    return read;
+}
+
+List read_body(Program *program, List *lines, Scope *scope) {
+    names(program, lines, scope);
+    return statements(program, lines, scope);
+}

@@ -1,0 +1,2 @@
+error-item.def, line 3: there is no item 3: the list has 2
+    say [1, 2] # 3

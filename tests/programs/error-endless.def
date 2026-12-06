@@ -1,0 +1,6 @@
+use core
+
+def f A0
+    f A0
+
+f 1

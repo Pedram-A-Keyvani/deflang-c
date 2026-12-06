@@ -1,0 +1,2 @@
+error-kind.def, line 4: `count of A0` does not take a whole number
+    say count of 3

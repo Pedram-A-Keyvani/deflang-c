@@ -1,0 +1,6 @@
+use core
+
+say largest of [3, 11, -2, 11, 4]
+say largest of [-7]
+say largest of [1, 2.5]
+say largest of numbers from 5 to -5

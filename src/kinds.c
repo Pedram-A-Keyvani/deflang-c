@@ -1,0 +1,231 @@
+/* Working out kinds. It knows nothing about particular words: a C word says what it
+ * takes and gives in its `given` lines, and a def-lang word is followed into its body,
+ * once for each combination of kinds it is given. It repeats until nothing is new. */
+#include "deflang.h"
+#include <string.h>
+
+Kinds takes(const char *kind) {
+    static const struct { const char *name; Kinds kinds; } known[] = {{"value", ANY}, {"int", INT}, {"float", FLOAT}, {"bool", BOOL}, {"text", TEXT}, {"list", LIST}, {"table", TABLE}, {"range", RANGE}};
+    for (size_t i = 0; i < sizeof known / sizeof *known; i++)
+        if (!strcmp(kind, known[i].name)) return known[i].kinds;
+    return NOTHING;
+}
+Kinds gives(const Version *version) {
+    if (!version->gives) return NOTHING;
+    Kinds kinds = 0;
+    for (size_t i = 0; i < version->among.length; i++) kinds |= takes(version->among.at[i]);
+    return kinds;
+}
+
+int version_for(const Word *word, const Kinds *given, bool *certain) {
+    for (size_t k = 0; k < word->versions.length; k++) {
+        const Version *version = word->versions.at[k];
+        bool can = true, sure = true;
+        for (int n = 0; n < word->takes; n++) {
+            Kinds accepted = takes(version->given[n]);
+            can &= (given[n] & accepted) != 0;
+            sure &= (given[n] & ~accepted) == 0;
+        }
+        if (can) {
+            if (certain) *certain = sure;
+            return k;
+        }
+    }
+    return -1;
+}
+/* every version a call can reach gives what it gives */
+static Kinds given_back(const Word *word, const Kinds *given) {
+    Kinds result = 0;
+    for (size_t k = 0; k < word->versions.length; k++) {
+        const Version *version = word->versions.at[k];
+        bool can = true, sure = true;
+        for (int n = 0; n < word->takes; n++) {
+            Kinds accepted = takes(version->given[n]);
+            can &= (given[n] & accepted) != 0;
+            sure &= (given[n] & ~accepted) == 0;
+        }
+        if (can) result |= gives(version);
+        if (can && sure) break;
+    }
+    return result;
+}
+
+int combinations(const Kinds *given, int count) {
+    int total = 1;
+    for (int n = 0; n < count && total <= MOST; n++) total *= __builtin_popcount(given[n]);
+    return total;
+}
+void combination(const Kinds *given, int count, int n, Kinds *one) {
+    for (int a = 0; a < count; a++) {
+        int choices = __builtin_popcount(given[a]), pick = n % choices;
+        n /= choices;
+        Kinds left = given[a];
+        while (pick--) left &= left - 1;
+        one[a] = left & -left;
+    }
+}
+
+Instance *instance_for(Types *types, Word *word, const Kinds *given) {
+    for (size_t i = 1; i < types->instances.length; i++) {
+        Instance *instance = types->instances.at[i];
+        if (instance->word == word && !memcmp(instance->given, given, word->takes * sizeof *given)) return instance;
+    }
+    Instance *instance = take(sizeof *instance);
+    instance->word = word, instance->body = word->body, instance->number = types->instances.length;
+    instance->given = take(word->takes * sizeof *given);
+    memcpy(instance->given, given, word->takes * sizeof *given);
+    instance->variables = take(word->body->scope.names.length * sizeof(Kinds));
+    memcpy(instance->variables, given, word->takes * sizeof *given);
+    instance->nodes = take((word->body->last - word->body->first + 1) * sizeof(Kinds));
+    push(&types->instances, instance);
+    types->changed = true;
+    return instance;
+}
+
+Kinds kinds_of(const Instance *instance, const Node *node) {
+    int n = node->id - instance->body->first;
+    return n >= 0 && node->id <= instance->body->last ? instance->nodes[n] : 0;
+}
+static void more(Types *types, Kinds *into, Kinds kinds) {
+    if (kinds & ~*into) *into |= kinds, types->changed = true;
+}
+static Kinds listed(Kinds kinds) { return kinds & RANGE ? (kinds & ~RANGE) | LIST : kinds; }
+
+static Kinds statements(Types *types, Instance *instance, List *lines, Kinds result);
+static Kinds expression(Types *types, Instance *instance, Node *node, bool ranges) {
+    Kinds kinds = 0, given[8];
+    switch (node->what) {
+    case INTEGER: kinds = INT; break;
+    case REAL: kinds = FLOAT; break;
+    case STRING_VALUE: kinds = TEXT; break;
+    case VARIABLE: kinds = instance->variables[node->variable]; break;
+    case LIST_VALUE:
+        for (int i = 0; i < node->length; i++) expression(types, instance, node->at[i], false);
+        kinds = LIST;
+        break;
+    case ASSIGN:
+        more(types, &instance->variables[node->at[0]->variable], expression(types, instance, node->at[1], false));
+        kinds = NOTHING;
+        break;
+    case PICK:
+        expression(types, instance, node->at[1], false);
+        kinds = expression(types, instance, node->at[0], false) | expression(types, instance, node->at[2], false);
+        break;
+    case LOOP: {
+        Kinds items = expression(types, instance, node->at[1], true), item = 0;
+        if (items & RANGE) item |= INT;
+        if (items & (TEXT | TABLE)) item |= TEXT;
+        if (items & LIST) item |= ANY; /* what lists hold is not followed */
+        more(types, &instance->variables[node->at[0]->variable], item);
+        if (node->length > 2 && node->at[2]) expression(types, instance, node->at[2], false);
+        statements(types, instance, &node->block, 0);
+        kinds = NOTHING;
+        break;
+    }
+    case TIMES:
+    case WHILE_LOOP:
+        expression(types, instance, node->at[0], false);
+        if (node->length > 1 && node->at[1]) expression(types, instance, node->at[1], false);
+        statements(types, instance, &node->block, 0);
+        kinds = NOTHING;
+        break;
+    case CALL: {
+        Word *word = node->word;
+        bool reached = true;
+        for (int n = 0; n < word->takes; n++) {
+            given[n] = word->naming && !n ? TEXT : expression(types, instance, node->at[n], false);
+            reached &= given[n] != 0;
+        }
+        if (!reached) break;
+        if (word->does == CCODE) kinds = given_back(word, given);
+        else if (combinations(given, word->takes) <= MOST)
+            for (int c = 0, all = combinations(given, word->takes); c < all; c++) {
+                Kinds one[8];
+                combination(given, word->takes, c, one);
+                kinds |= instance_for(types, word, one)->result;
+            }
+        else {
+            for (int n = 0; n < word->takes; n++) given[n] = ANY;
+            kinds = instance_for(types, word, given)->result;
+        }
+        if (!ranges) kinds = listed(kinds);
+        if (word->naming) {
+            more(types, &instance->variables[node->at[0]->variable], listed(kinds));
+            kinds = NOTHING;
+        }
+        break;
+    }
+    }
+    int n = node->id - instance->body->first;
+    more(types, &instance->nodes[n], kinds);
+    return instance->nodes[n];
+}
+
+/* what a body can give, going in with `result`: the value of the last line that has one */
+static Kinds statements(Types *types, Instance *instance, List *lines, Kinds result) {
+    for (size_t i = 0; i < lines->length; i++) {
+        Statement *s = lines->at[i];
+        Kinds kinds = expression(types, instance, s->node, false);
+        if (s->question) result |= statements(types, instance, &s->block, result);
+        else if (!(kinds & NOTHING) && kinds) result = kinds;
+        else result |= kinds & ~NOTHING;
+    }
+    return result;
+}
+
+Types *work_out(Program *program) {
+    Types *types = take(sizeof *types);
+    types->program = program;
+    Instance *main = take(sizeof *main);
+    main->body = take(sizeof(Body));
+    for (size_t i = 0; i <= program->words.length; i++) { /* every body is read first */
+        Word *word = i < program->words.length ? program->words.at[i] : NULL;
+        if (word && word->does != DEF) continue;
+        Body *body = word ? (word->body = take(sizeof(Body))) : main->body;
+        for (int n = 0; word && n < word->takes; n++) push(&body->scope.names, form("A%d", n));
+        body->scope.parameters = word ? word->takes : 0;
+        body->first = node_count() + 1;
+        body->lines = read_body(program, word ? &word->line->below : &program->main, &body->scope);
+        body->last = node_count();
+    }
+    main->variables = take(main->body->scope.names.length * sizeof(Kinds));
+    main->nodes = take((main->body->last - main->body->first + 1) * sizeof(Kinds));
+    push(&types->instances, main);
+    do {
+        types->changed = false;
+        for (size_t i = 0; i < types->instances.length; i++) { /* it grows as calls are found */
+            Instance *instance = types->instances.at[i];
+            Kinds result = statements(types, instance, &instance->body->lines, i ? NOTHING : 0);
+            if (i) more(types, &instance->result, result);
+        }
+    } while (types->changed);
+    return types;
+}
+
+static const char *named(Kinds kinds) {
+    static const char *names[] = {"nothing", "bool", "int", "float", "text", "list", "table", "range"};
+    Text out = {0};
+    if (!kinds) return "never reached";
+    if (kinds == ANY) return "any value";
+    for (int k = 0; k < 8; k++)
+        if (kinds & (NOTHING << k)) add(&out, "%s%s", out.length ? " or " : "", names[k]);
+    return out.at;
+}
+char *report(const Types *types) {
+    Text out = {0};
+    for (size_t i = 0; i < types->instances.length; i++) {
+        Instance *instance = types->instances.at[i];
+        Scope *scope = &instance->body->scope;
+        if (!i) add(&out, "the program\n");
+        else { /* its phrase, with the kinds it is for */
+            Tokens *pattern = instance->word->patterns.at[0];
+            for (int t = 0, n; t < pattern->length; t++)
+                if (is_slot(pattern->at[t].text, &n)) add(&out, "%s(%s)", t ? " " : "", named(instance->given[n]));
+                else add(&out, "%s%s", t ? " " : "", pattern->at[t].text);
+            add(&out, "  gives %s\n", instance->result ? named(instance->result) : "never");
+        }
+        for (size_t n = scope->parameters; n < scope->names.length; n++)
+            add(&out, "    %s: %s\n", (char *)scope->names.at[n], named(instance->variables[n]));
+    }
+    return out.at;
+}

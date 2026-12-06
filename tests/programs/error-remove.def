@@ -1,0 +1,4 @@
+use core
+
+items is ["a"]
+remove "b" from items

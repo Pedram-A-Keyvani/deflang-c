@@ -1,0 +1,14 @@
+use core
+
+say 3 > 2
+say 3 < 2
+say 3 >= 3
+say 2 <= 1
+say 3 = 3.0
+say "a" = "a"
+say "07" = 7
+say 5 between 1 and 10
+say 5 is between 6 and 10
+say either 1 > 2 or 3 > 2
+say both 1 < 2 and 3 > 2
+say not 1 > 2

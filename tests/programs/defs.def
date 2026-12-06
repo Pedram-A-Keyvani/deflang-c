@@ -1,0 +1,14 @@
+use core
+
+def shout A0
+    say A0 "!"
+
+def twice A0
+    shout A0
+    shout A0
+
+twice "hi"
+def down A0
+    next is A0 - 1
+    0 if A0 = 0 otherwise 1 + down next
+say down 5000
