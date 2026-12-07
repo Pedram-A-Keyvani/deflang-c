@@ -30,20 +30,46 @@ static bool starts(const char *text, const char *word, const char **rest) {
     *rest = text;
     return true;
 }
+#define LONGEST_PHRASE 64
+static bool is_argument(Token token) {
+    if (token.kind != WORD || token.text[0] < 'A' || token.text[0] > 'Z') return false;
+    for (const char *c = token.text; *c; c++)
+        if (!(*c == '_' || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9'))) return false;
+    return true;
+}
 static void add_pattern(Word *word, Line *line, const char *text) {
     Tokens *pattern = take(sizeof *pattern);
     *pattern = tokens_of(line, text);
-    int kept = 0; /* `( A1 as written )` is the slot A1, taken as written */
+    /* `( X as written )` is the slot X, taken as written */
+    bool written[LONGEST_PHRASE] = {0};
+    int kept = 0;
     for (int i = 0; i < pattern->length; i++) {
         Token *at = &pattern->at[i];
-        int n;
-        if (i + 4 < pattern->length && !strcmp(at[0].text, "(") && is_slot(at[1].text, &n) && !strcmp(at[2].text, "as") && !strcmp(at[3].text, "written") && !strcmp(at[4].text, ")")) {
-            word->written |= 1u << n;
-            pattern->at[kept++] = at[1];
-            i += 4;
-        } else pattern->at[kept++] = *at;
+        bool as_written = i + 4 < pattern->length && !strcmp(at[0].text, "(") && is_argument(at[1]) && !strcmp(at[2].text, "as") && !strcmp(at[3].text, "written") && !strcmp(at[4].text, ")");
+        if (kept == LONGEST_PHRASE) fail(line, "the phrase is too long");
+        written[kept] = as_written;
+        if (as_written) i += 4;
+        pattern->at[kept++] = at[as_written];
     }
     pattern->length = kept;
+    /* Arguments are written in capitals. Where all are A0, A1, ..., the number says which is
+     * which; with other names, they count from the left. */
+    bool named = false;
+    for (int i = 0; i < pattern->length; i++) named |= is_argument(pattern->at[i]) && !is_slot(pattern->at[i].text, NULL);
+    for (int i = 0; i < pattern->length; i++) {
+        Token *token = &pattern->at[i];
+        int n = 0;
+        if (token->kind == STRING && is_slot(token->text, &n)) { word->names[n] = token->text; continue; } /* "A0": a written text */
+        if (!is_argument(*token)) continue;
+        if (!named) is_slot(token->text, &n), word->names[n] = token->text;
+        else {
+            while (n < 8 && word->names[n] && strcmp(word->names[n], token->text)) n++;
+            if (n == 8) fail(line, "a phrase takes eight arguments at most");
+            word->names[n] = token->text;
+            token->text = form("A%d", n);
+        }
+        if (written[i]) word->written |= 1u << n;
+    }
     bool fixed = false, seen[8] = {0};
     for (int i = 0; i < pattern->length; i++) {
         Token *token = &pattern->at[i];
@@ -171,7 +197,10 @@ static Entry *entry_of(Loading *loading, const char *kind, const char *text, con
     for (size_t i = 0; i < loading->entries.length; i++) {
         Entry *entry = loading->entries.at[i];
         const char *after;
-        if (!strcmp(entry->kind, kind) && starts(text, entry->name, &after) && (!found || strlen(entry->name) > strlen(found->name))) found = entry, *rest = after;
+        size_t length = strlen(entry->name);
+        bool flagged = !strcmp(kind, "language") && !strncmp(text, entry->name, length) && text[length] == '[';
+        if (flagged) after = text + length;
+        if (!strcmp(entry->kind, kind) && (flagged || starts(text, entry->name, &after)) && (!found || length > strlen(found->name))) found = entry, *rest = after;
     }
     return found;
 }
@@ -182,12 +211,11 @@ static bool written_as(const Tokens *pattern, const Tokens *tokens, const char *
         int n;
         if (is_slot(pattern->at[p].text, &n)) {
             if (t >= tokens->length) return false;
-            if (p + 1 < pattern->length) args[n] = tokens->at[t++].text;
-            else {
-                Text all = {0};
-                for (; t < tokens->length; t++) add(&all, "%s%s", all.length ? " " : "", tokens->at[t].text);
-                args[n] = all.at;
-            }
+            Text all = {0};
+            const char *until = p + 1 < pattern->length ? pattern->at[p + 1].text : NULL;
+            do add(&all, "%s%s", all.length ? " " : "", tokens->at[t++].text);
+            while (t < tokens->length && (!until || (!is_slot(until, NULL) && strcmp(tokens->at[t].text, until))));
+            args[n] = all.at;
         } else {
             if (t >= tokens->length || strcmp(tokens->at[t].text, pattern->at[p].text)) return false;
             t++;
@@ -254,9 +282,9 @@ static const char *escaped(const char *text) {
         else add(&out, "%c", *text);
     return out.at;
 }
-static const char *phrase_of(const Tokens *pattern) {
+static const char *phrase_of(const Word *word, const Tokens *pattern) {
     Text said = {0};
-    for (int t = 0; t < pattern->length; t++) add(&said, "%s%s", t ? " " : "", pattern->at[t].text);
+    for (int t = 0, n; t < pattern->length; t++) add(&said, "%s%s", t ? " " : "", pattern->at[t].kind == WORD && is_slot(pattern->at[t].text, &n) ? word->names[n] : pattern->at[t].text);
     return said.at;
 }
 static void facts(Text *out, int depth, const Word *word) {
@@ -270,7 +298,7 @@ static const char *state_of(Loading *loading, const Word *definition) {
     for (size_t i = 0; i < loading->program->words.length; i++) {
         Word *word = loading->program->words.at[i];
         for (size_t k = 0; k < word->patterns.length; k++) {
-            add(&out, "1\t%s\tt\t\n", escaped(phrase_of(word->patterns.at[k])));
+            add(&out, "1\t%s\tt\t\n", escaped(phrase_of(word, word->patterns.at[k])));
             facts(&out, 2, word);
         }
     }
@@ -336,7 +364,7 @@ static void take_back(Loading *loading, const Line *where, Word *definition) {
             for (size_t i = 0; i < program->words.length; i++) {
                 Word *word = program->words.at[i];
                 for (size_t k = 0; k < word->patterns.length; k++)
-                    if (!strcmp(phrase_of(word->patterns.at[k]), name)) set_fact(word, key, value), found = true;
+                    if (!strcmp(phrase_of(word, word->patterns.at[k]), name)) set_fact(word, key, value), found = true;
             }
             if (!found) fail(where, "there is no word `%s`", name);
         }
@@ -399,8 +427,19 @@ static void load_file(Loading *loading, const char *path, bool is_program) {
             else fail(line, "a library holds words only");
             continue;
         }
+        const char *flags = NULL, *opened = NULL;
+        if (*rest == '[') {
+            const char *end = rest;
+            int depth = 0;
+            do { if (!*end) fail(line, "a `[` without its `]`"); depth += *end == '[' ? 1 : *end == ']' ? -1 : 0; end++; } while (depth);
+            opened = rest;
+            flags = copy(rest + 1, end - rest - 2);
+            while (*end == ' ') end++;
+            rest = end;
+        }
         Word *word = open;
         if (open) {
+            if (flags) fail(line, "flags go with the first phrase of a body");
             if (open_language != language) fail(line, "these phrases cannot share a body");
         } else {
             word = take(sizeof *word);
@@ -408,22 +447,35 @@ static void load_file(Loading *loading, const char *path, bool is_program) {
             hook.word = word, hook.phrase = rest;
             run(loading, language->define, &hook);
             for (size_t m = 0; m < modifiers.length; m++) run(loading, ((Entry *)modifiers.at[m])->define, &hook);
-            Line *first = line->below.length ? line->below.at[0] : NULL;
-            Hook flagged = hook;
-            Entry *flag = first ? written_by(loading, "flag", first, &flagged) : NULL;
-            if (flag) {
-                hook = flagged;
-                hook.line = line;
-                run(loading, flag->define, &hook);
-                for (size_t k = 1; k < line->below.length; k++) line->below.at[k - 1] = line->below.at[k];
-                line->below.length--; /* the flag's line is used up */
-                if (hook.replace.length) { lines = spliced(lines, i, hook.replace), i--; continue; }
+            if (flags) {
+                bool replaced_line = false;
+                for (const char *at = flags; *at && !replaced_line;) {
+                    const char *end = at;
+                    for (int depth = 0; *end && (depth || *end != ','); end++) depth += *end == '[' ? 1 : *end == ']' ? -1 : 0;
+                    const char *one = copy(at, end - at);
+                    while (*one == ' ') one++;
+                    at = *end ? end + 1 : end;
+                    while (*at == ' ') at++;
+                    Line *written = line_of(line, one);
+                    Entry *flag = written_by(loading, "flag", written, &hook);
+                    if (!flag) fail(line, "there is no flag `%s`", one);
+                    /* the line without this flag, which a flag may repeat or change */
+                    Line *without = take(sizeof *without);
+                    *without = *line;
+                    without->text = *at ? form("%.*s[%s] %s", (int)(opened - line->text), line->text, at, rest) : form("%.*s %s", (int)(opened - line->text), line->text, rest);
+                    hook.line = without;
+                    run(loading, flag->define, &hook);
+                    hook.line = line;
+                    memset(hook.args, 0, sizeof hook.args);
+                    if (hook.replace.length) lines = spliced(lines, i, hook.replace), i--, replaced_line = true;
+                }
+                if (replaced_line) continue;
             }
             word->language = language->name;
             for (size_t m = 0; m < in_words.length; m++) {
                 Word *modifier = in_words.at[m];
                 List body = {0};
-                for (size_t k = 0; k < modifier->line->below.length; k++) push(&body, hook_substitute(modifier->line->below.at[k], 0, "A0", "self[\"definition\"]"));
+                for (size_t k = 0; k < modifier->line->below.length; k++) push(&body, hook_substitute(modifier->line->below.at[k], 0, modifier->names[0], "self[\"definition\"]"));
                 run_self(loading, line, body, word);
             }
             if (word->level > loading->level) loading->level = word->level;

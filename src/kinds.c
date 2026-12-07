@@ -216,7 +216,7 @@ Types *work_out(Program *program) {
         if (word && word->does != DEF) continue;
         if (word && i < program->words.length && is_template(word)) continue; /* only what is made of it is read */
         Body *body = word ? (word->body = take(sizeof(Body))) : main->body;
-        for (int n = 0; word && n < word->takes; n++) push(&body->scope.names, form("A%d", n));
+        for (int n = 0; word && n < word->takes; n++) push(&body->scope.names, (void *)word->names[n]);
         body->scope.parameters = word ? word->takes : 0;
         body->first = node_count() + 1;
         body->lines = read_body(program, word ? &word->line->below : &program->main, &body->scope);

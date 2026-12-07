@@ -49,7 +49,7 @@ def A0 squared
 Or in C, one version for each kind of value it takes. The first that fits runs.
 
 ```
-ccode A0 > A1
+machine A0 > A1
     given int, int, gives bool
         return A0 > A1;
     given value, value, gives bool
@@ -76,13 +76,13 @@ A word defined earlier is looser: a line is split by it first. So `use` order in
 the one before it, where words group from the left:
 
 ```
-ccode A0 + A1
+machine A0 + A1
     ...
-beside ccode A0 - A1
+beside machine A0 - A1
     ...
 ```
 
-`naming` before `ccode` makes A0 the name of a variable: the word gets the name as a
+`naming` before `machine` makes A0 the name of a variable: the word gets the name as a
 text, and the name gets what the word gives. `give` is written that way.
 
 Phrases written one under another, with no body between, share the next body.
@@ -97,7 +97,7 @@ a number or a truth, it becomes a plain C one.
 ### Entries: the words a library is written with
 
 The kernel reads `use` and four words that declare an entry: `language`, `modifier`, `statement`
-and `flag`. Everything else on a line (`def`, `ccode`, `beside`, `naming`, `cshared`, `for ... in`,
+and `flag`. Everything else on a line (`def`, `machine`, `beside`, `naming`, `cshared`, `[for ... in]`,
 `kernel set`) is declared in a library, `entries.def` in `deflang-lib`, and what it does is the
 **C of its hooks**: ordinary C that the kernel runs while it reads the library, and that can read
 and change anything the kernel keeps about the word or line. A library, or a program, declares its
@@ -118,7 +118,7 @@ statement shout
 |---|---|
 | `words PATTERN` | how a statement or flag is written; `A0`, `A1`, ... take the words in their places, the last takes the rest |
 | `on define in c` | a language, modifier or flag: runs when a word is made, before its phrase is read |
-| `on body in c` | a language: runs when the lines below a word are known (`ccode` reads its `given` lines here) |
+| `on body in c` | a language: runs when the lines below a word are known (`machine` reads its `given` lines here) |
 | `on line in c` | a statement: runs when its line is read |
 
 A hook is the body of `void hook(Hook *self)`, written against [src/deflang.h](src/deflang.h): the
@@ -137,7 +137,7 @@ A C word that only asks something can say so with an `answers` line, and the com
 when it knows the kinds, leaving only the chosen part of `X if QUESTION otherwise Y` in the app:
 
 ```
-ccode A0 is a number
+machine A0 is a number
     answers int or float
     given value, gives bool
         return A0.tag == DL_INT || A0.tag == DL_FLOAT;
@@ -157,6 +157,11 @@ below it, and `tighter` is what a word is anyway, said aloud:
 tighter def A0 times A1     // 1 plus 2 times 3  is  1 plus (2 times 3)
 looser def A0 then A1       // looser than times, and still tighter than plus
 ```
+
+### Arguments and flags
+
+Arguments are words in capitals (`PERCENT percent of WHOLE`). Flags go in brackets after the
+language: `machine[for SIGN in [>=, >, <=, <]] A SIGN B` makes the four orders from one body.
 
 ### `self`: def-lang that runs while compiling
 

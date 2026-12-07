@@ -420,7 +420,7 @@ static void native(Writer *w, Word *word) {
     for (size_t k = 0; k < word->versions.length; k++) {
         Version *v = word->versions.at[k];
         add(&w->out, "static inline %s word%d_%zu(const dl_site *where", v->gives ? type(v->gives) : "void", word->number, k);
-        for (int n = 0; n < word->takes; n++) add(&w->out, ", %s A%d", type(v->given[n]), n);
+        for (int n = 0; n < word->takes; n++) add(&w->out, ", %s %s", type(v->given[n]), word->names[n]);
         add(&w->out, ") {\n(void)where;\n#line %d %s\n", v->line->number + 1, quoted(v->line->file));
         raw(&w->out, &v->line->below);
         add(&w->out, "}\n");

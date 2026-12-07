@@ -14,7 +14,7 @@ flag foreach
     on define in c
         char *values = copy(self->args[1], strlen(self->args[1]));
         for (char *value = strtok(values, " "); value; value = strtok(NULL, " ")) {
-            Line *one = hook_substitute(self->line, 1, self->args[0], value);
+            Line *one = hook_substitute(self->line, 0, self->args[0], value);
             if (self->replace.length) one->text = form("alongside %s", one->text);
             push(&self->replace, one);
         }
@@ -24,8 +24,7 @@ describe A0 plus A1
 alongside describe A0 minus A1
     A0 - A1
 
-describe pick V A0
-    foreach V of first last
+describe[foreach V of first last] pick V A0
     V of A0
 
 say 5 plus 3

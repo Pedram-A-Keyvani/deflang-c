@@ -48,6 +48,7 @@ typedef struct {
     unsigned written; /* a bit for each argument taken as written: (A1 as written) */
     const char *values; /* a made word: what was written */
     const char *language; /* the one it was defined in */
+    const char *names[8]; /* what the arguments are called: A0, A1, ... or words in capitals */
     List versions; /* of Version, for CCODE */
     Answers answers; /* a question the compiler can answer itself, */
     unsigned asks;   /* ASKS_KIND: yes when A0 is one of these kinds */
