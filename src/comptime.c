@@ -28,14 +28,17 @@ static const char *whole_file(const char *path) {
     return out.at;
 }
 
-/* what `lines`, run after the lines that fill `self`, say */
-const char *compile_time(Program *program, const Line *where, List lines) {
+static void write_file(const char *path, const char *text) {
+    FILE *file = fopen(path, "wb");
+    if (!file || fputs(text, file) < 0 || fclose(file)) fail(NULL, "cannot write %s", path);
+}
+
+/* what is said and what is told, with this between them in the cache */
+#define BETWEEN '\035'
+
+const char *compile_time(Program *program, const Line *where, List lines, const char *state) {
     List all = {0};
-    if (!program->self_lines.length) push(&all, line_of(where, "self is a new table"));
-    else {
-        push(&all, line_of(program->self_lines.at[0], "self is a new table"));
-        for (size_t i = 0; i < program->self_lines.length; i++) push(&all, program->self_lines.at[i]);
-    }
+    push(&all, line_of(where, "self is the language as it is"));
     for (size_t i = 0; i < lines.length; i++) push(&all, lines.at[i]);
     int pipes[2];
     fflush(NULL);
@@ -48,36 +51,51 @@ const char *compile_time(Program *program, const Line *where, List lines) {
         program->made = (List){0};
         for (size_t i = 0; i < program->words.length; i++) ((Word *)program->words.at[i])->body = NULL;
         const char *c = translate(program);
-        const char *kept = form("%s/run-%016llx", cache_folder(), (unsigned long long)hash_of(c, hash_of(whole_file(form("%s/runtime/dl.c", kernel_home())), hash_of(whole_file(form("%s/runtime/dl.h", kernel_home())), HASH))));
-        const char *said = whole_file(kept);
-        if (!said) {
+        unsigned long long hash = hash_of(state, hash_of(c, hash_of(whole_file(form("%s/runtime/dl.c", kernel_home())), hash_of(whole_file(form("%s/runtime/dl.h", kernel_home())), HASH))));
+        const char *kept = form("%s/run-%016llx", cache_folder(), hash);
+        const char *result = whole_file(kept);
+        if (!result) {
             const char *program_file = form("%s.%d", kept, (int)getpid()), *output = form("%s.out", program_file);
+            const char *given = form("%s.state", program_file), *told = form("%s.told", program_file);
             if (!build_c(c, program_file, "-O0")) fail(where, "this does not compile while compiling");
+            write_file(given, state);
             pid_t run = fork();
             if (!run) {
                 if (!freopen(output, "w", stdout)) _exit(1);
                 unsetenv("DEFLANG_COUNT_OBJECTS"); /* asked of the app, not of this */
+                setenv("DEFLANG_STATE", given, 1);
+                setenv("DEFLANG_TOLD", told, 1);
                 execl(program_file, program_file, (char *)NULL);
                 _exit(127);
             }
             int status;
             if (waitpid(run, &status, 0) != run || !WIFEXITED(status) || WEXITSTATUS(status)) _exit(1);
-            said = whole_file(output);
-            if (!said || rename(output, kept)) _exit(1);
-            unlink(program_file);
+            const char *said = whole_file(output), *back = whole_file(told);
+            if (!said) _exit(1);
+            result = form("%s%c%s", said, BETWEEN, back ? back : "");
+            write_file(output, result);
+            if (rename(output, kept)) _exit(1);
+            unlink(program_file), unlink(given), unlink(told);
         }
-        size_t length = strlen(said);
-        if (write(pipes[1], said, length) != (ssize_t)length) _exit(1);
+        size_t length = strlen(result);
+        for (size_t done = 0; done < length;) {
+            ssize_t wrote = write(pipes[1], result + done, length - done);
+            if (wrote <= 0) _exit(1);
+            done += wrote;
+        }
         _exit(0);
     }
     close(pipes[1]);
-    Text said = {0};
-    add(&said, "%s", "");
+    Text got_all = {0};
+    add(&got_all, "%s", "");
     char buffer[4096];
     ssize_t got;
-    while ((got = read(pipes[0], buffer, sizeof buffer)) > 0) add(&said, "%.*s", (int)got, buffer);
+    while ((got = read(pipes[0], buffer, sizeof buffer)) > 0) add(&got_all, "%.*s", (int)got, buffer);
     close(pipes[0]);
     int status;
     if (waitpid(child, &status, 0) != child || !WIFEXITED(status) || WEXITSTATUS(status)) fail(where, "this stopped while running at compile time");
-    return said.at;
+    char *between = strrchr(got_all.at, BETWEEN);
+    program->told = between ? between + 1 : "";
+    if (between) *between = 0;
+    return got_all.at;
 }

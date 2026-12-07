@@ -100,7 +100,7 @@ static const char *looked_up(Reading *r, const Word *word, Node **arguments, con
             if (word->written & 1u << n) asked = hook_substitute(asked, 0, form("A%d", n), form("\"%s\"", arguments[n]->text));
         List lines = {0};
         push(&lines, line_of(r->line, form("say json text of (%s)", asked->text)));
-        const char *said = compile_time(r->program, r->line, lines);
+        const char *said = compile_time(r->program, r->line, lines, form("%s%s", r->program->state, r->program->data));
         size_t length = strlen(said);
         while (length && said[length - 1] == '\n') length--;
         const char *value = copy(said, length);

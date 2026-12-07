@@ -160,9 +160,19 @@ looser def A0 then A1       // looser than times, and still tighter than plus
 
 ### `self`: def-lang that runs while compiling
 
-A line that starts `self[` runs while compiling, and fills `self`, an ordinary table. Any key can
-be added. A word that takes a word **as written** and speaks of `self` is looked up while
-compiling, so the app holds only the value:
+`self` is the language, as a table, while compiling. A line that starts `self[` runs then:
+
+| In `self` | What it is | Changing it |
+|---|---|---|
+| `["words"][PHRASE]` | every word: `level`, `naming`, `leftward`, `blocks`, `language` | changes the first four |
+| `["modifiers"]`, `["languages"]`, `["statements"]`, `["flags"]` | the entries, by name | a new name set to an existing one is another name for it |
+| `["last word"]` | the word defined last | no effect |
+| `["definition"]` | in a modifier, the word being made (A0) | changes it |
+| anything else | yours: any key | kept from one run to the next |
+
+The program's own lines are read after every definition, so a change to a word reaches lines
+written above it too. A word that takes a word **as written** and speaks of `self` is looked up
+while compiling, so the app holds only the value:
 
 ```
 self["units"] is a new table

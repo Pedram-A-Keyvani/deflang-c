@@ -47,6 +47,7 @@ typedef struct {
     bool leftward; /* a phrase that begins with an argument groups from the left: a - b - c */
     unsigned written; /* a bit for each argument taken as written: (A1 as written) */
     const char *values; /* a made word: what was written */
+    const char *language; /* the one it was defined in */
     List versions; /* of Version, for CCODE */
     Answers answers; /* a question the compiler can answer itself, */
     unsigned asks;   /* ASKS_KIND: yes when A0 is one of these kinds */
@@ -57,7 +58,9 @@ typedef struct {
     List words;  /* of Word, loosest first */
     List shared; /* of Line: C that a library's words share */
     List main;   /* of Line: the program's own lines */
-    List self_lines; /* of Line: `self[...] is ...`, run while compiling */
+    const char *data;  /* the sections of `self` that are the libraries' own, as records */
+    const char *state; /* the sections that are the kernel's: words, entries */
+    const char *told;  /* `self` as the last run while compiling gave it back */
     List made;   /* of Word: words made for one use of a word that takes words as written */
     const char *libraries; /* the folder of the standard libraries */
 } Program;
@@ -130,7 +133,8 @@ char *translate(Program *program);
 
 /* comptime.c: def-lang that runs while compiling */
 Line *line_of(const Line *where, const char *text);
-const char *compile_time(Program *program, const Line *where, List lines);
+/* what `lines` say, run with `self` made of the records of `state`; `program->told` is set */
+const char *compile_time(Program *program, const Line *where, List lines, const char *state);
 bool build_c(const char *c, const char *out, const char *flags); /* main.c */
 #define HASH 14695981039346656037ull
 unsigned long long hash_of(const char *text, unsigned long long hash); /* hooks.c */

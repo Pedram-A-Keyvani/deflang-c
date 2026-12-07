@@ -4,6 +4,7 @@
  * looser: a line is split by it first. */
 #include "deflang.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -242,24 +243,122 @@ static Word *modifier_word(Program *program, const char *text, const char **rest
     }
     return NULL;
 }
-static void run_modifier(Program *program, Word *modifier, Word *word, Word *before, Line *where) {
-    List lines = {0};
-    push(&lines, line_of(where, "self[\"last word\"] is a new table"));
-    push(&lines, line_of(where, form("self[\"last word\"][\"level\"] is %d", before ? before->level : word->level)));
-    push(&lines, line_of(where, "definition is a new table"));
-    push(&lines, line_of(where, form("definition[\"level\"] is %d", word->level)));
-    push(&lines, line_of(where, form("definition[\"naming\"] is %s", word->naming ? "true" : "false")));
-    for (size_t i = 0; i < modifier->line->below.length; i++) push(&lines, hook_substitute(modifier->line->below.at[i], 0, "A0", "definition"));
-    push(&lines, line_of(where, "say definition[\"level\"]"));
-    push(&lines, line_of(where, "say definition[\"naming\"]"));
-    const char *said = compile_time(program, where, lines);
-    /* the last two lines said: what the body said itself is before them */
-    const char *end = said + strlen(said), *second = end, *first;
-    for (int newlines = 0; second > said && !(second[-1] == '\n' && ++newlines == 2);) second--;
-    first = second > said ? second - 1 : said;
-    while (first > said && first[-1] != '\n') first--;
-    if (sscanf(first, "%d", &word->level) != 1) fail(where, "a modifier left no level");
-    word->naming = !strncmp(second, "True", 4);
+
+/* ---- `self`: the language as the kernel has it, written as records, and taken back */
+static const char *escaped(const char *text) {
+    Text out = {0};
+    add(&out, "%s", "");
+    for (; *text; text++)
+        if (*text == '\\') add(&out, "\\\\");
+        else if (*text == '\t') add(&out, "\\t");
+        else add(&out, "%c", *text);
+    return out.at;
+}
+static const char *phrase_of(const Tokens *pattern) {
+    Text said = {0};
+    for (int t = 0; t < pattern->length; t++) add(&said, "%s%s", t ? " " : "", pattern->at[t].text);
+    return said.at;
+}
+static void facts(Text *out, int depth, const Word *word) {
+    add(out, "%d\tlevel\ti\t%d\n%d\tnaming\tb\t%d\n%d\tleftward\tb\t%d\n%d\tblocks\tb\t%d\n%d\tlanguage\ts\t%s\n",
+        depth, word->level, depth, word->naming, depth, word->leftward, depth, word->blocks, depth, word->language);
+}
+static const char *const SECTIONS[][2] = {{"languages", "language"}, {"modifiers", "modifier"}, {"statements", "statement"}, {"flags", "flag"}};
+static const char *state_of(Loading *loading, const Word *definition) {
+    Text out = {0};
+    add(&out, "0\twords\tt\t\n");
+    for (size_t i = 0; i < loading->program->words.length; i++) {
+        Word *word = loading->program->words.at[i];
+        for (size_t k = 0; k < word->patterns.length; k++) {
+            add(&out, "1\t%s\tt\t\n", escaped(phrase_of(word->patterns.at[k])));
+            facts(&out, 2, word);
+        }
+    }
+    for (size_t s = 0; s < 4; s++) {
+        add(&out, "0\t%s\tt\t\n", SECTIONS[s][0]);
+        for (size_t i = 0; i < loading->entries.length; i++) {
+            Entry *entry = loading->entries.at[i];
+            if (!strcmp(entry->kind, SECTIONS[s][1])) add(&out, "1\t%s\ts\t%s\n", entry->name, entry->name);
+        }
+    }
+    if (loading->last) { add(&out, "0\tlast word\tt\t\n"); facts(&out, 1, loading->last); }
+    if (definition) { add(&out, "0\tdefinition\tt\t\n"); facts(&out, 1, definition); }
+    return out.at;
+}
+static void set_fact(Word *word, const char *field, const char *value) {
+    if (!strcmp(field, "level")) word->level = atoi(value);
+    else if (!strcmp(field, "naming")) word->naming = *value == '1';
+    else if (!strcmp(field, "leftward")) word->leftward = *value == '1';
+    else if (!strcmp(field, "blocks")) word->blocks = *value == '1';
+}
+static void sort_words(Program *program) { /* loosest first; those of one level keep their order */
+    for (size_t i = 1; i < program->words.length; i++) {
+        Word *word = program->words.at[i];
+        size_t at = i;
+        for (; at && ((Word *)program->words.at[at - 1])->level > word->level; at--) program->words.at[at] = program->words.at[at - 1];
+        program->words.at[at] = word;
+    }
+}
+static Entry *entry_named(Loading *loading, const char *kind, const char *name) {
+    for (size_t i = 0; i < loading->entries.length; i++) {
+        Entry *entry = loading->entries.at[i];
+        if (!strcmp(entry->kind, kind) && !strcmp(entry->name, name)) return entry;
+    }
+    return NULL;
+}
+/* takes back what was told: the kernel's sections change the language, the rest is kept */
+static void take_back(Loading *loading, const Line *where, Word *definition) {
+    Program *program = loading->program;
+    Text data = {0};
+    add(&data, "%s", "");
+    const char *section = "", *name = "";
+    for (const char *at = program->told; *at;) {
+        const char *end = strchr(at, '\n');
+        if (!end) break;
+        char *record = copy(at, end - at);
+        at = end + 1;
+        char *key = strchr(record, '\t'), *kind = key ? strchr(key + 1, '\t') : NULL, *value = kind ? strchr(kind + 1, '\t') : NULL;
+        if (!value) continue;
+        const char *whole = copy(record, strlen(record));
+        whole = form("%s\t%.*s\t%.*s\t%s", whole, (int)(kind - key - 1), key + 1, (int)(value - kind - 1), kind + 1, value + 1);
+        *key++ = 0, *kind++ = 0, *value++ = 0;
+        int depth = atoi(record);
+        if (!depth) section = key;
+        bool kernels = !strcmp(section, "words") || !strcmp(section, "last word") || !strcmp(section, "definition");
+        int entries = -1;
+        for (int s = 0; s < 4; s++)
+            if (!strcmp(section, SECTIONS[s][0])) entries = s;
+        if (!kernels && entries < 0) { add(&data, "%s\n", whole); continue; }
+        if (!strcmp(section, "definition") && depth == 1 && definition) set_fact(definition, key, value);
+        if (!strcmp(section, "words") && depth == 1) name = key;
+        if (!strcmp(section, "words") && depth == 2) {
+            bool found = false;
+            for (size_t i = 0; i < program->words.length; i++) {
+                Word *word = program->words.at[i];
+                for (size_t k = 0; k < word->patterns.length; k++)
+                    if (!strcmp(phrase_of(word->patterns.at[k]), name)) set_fact(word, key, value), found = true;
+            }
+            if (!found) fail(where, "there is no word `%s`", name);
+        }
+        if (entries >= 0 && depth == 1 && !entry_named(loading, SECTIONS[entries][1], key)) { /* another name for an entry */
+            Entry *same = entry_named(loading, SECTIONS[entries][1], value);
+            if (!same) fail(where, "there is no %s `%s`", SECTIONS[entries][1], value);
+            Entry *entry = take(sizeof *entry);
+            *entry = *same;
+            entry->name = key;
+            Line named = *where;
+            if (!strcmp(entry->kind, "modifier")) entry->words = tokens_of(&named, key);
+            push(&loading->entries, entry);
+        }
+    }
+    program->data = data.at;
+    sort_words(program);
+}
+static void run_self(Loading *loading, const Line *where, List lines, Word *definition) {
+    push(&lines, line_of(where, "tell the compiler self"));
+    const char *said = compile_time(loading->program, where, lines, form("%s%s", state_of(loading, definition), loading->program->data));
+    fputs(said, stderr); /* what the lines said, while compiling */
+    take_back(loading, where, definition);
 }
 
 static void load_file(Loading *loading, const char *path, bool is_program) {
@@ -270,11 +369,13 @@ static void load_file(Loading *loading, const char *path, bool is_program) {
     Word *open = NULL; /* phrases waiting for the body they share */
     Entry *open_language = NULL;
     Program *program = loading->program;
+    List waiting = {0}; /* `self[...]` lines one after another run together */
     for (size_t i = 0; i < lines.length; i++) {
         Line *line = lines.at[i];
         const char *text = line->text, *rest;
+        if (!strncmp(text, "self[", 5)) { push(&waiting, line); continue; }
+        if (waiting.length) run_self(loading, waiting.at[0], waiting, NULL), waiting = (List){0};
         if (declared(loading, line)) { if (open) fail(open->line, "this word has no body"); continue; }
-        if (!strncmp(line->text, "self[", 5)) { push(&loading->program->self_lines, line); continue; }
         List modifiers = {0}, in_words = {0};
         for (;;) {
             Entry *modifier = entry_of(loading, "modifier", text, &rest);
@@ -318,7 +419,13 @@ static void load_file(Loading *loading, const char *path, bool is_program) {
                 line->below.length--; /* the flag's line is used up */
                 if (hook.replace.length) { lines = spliced(lines, i, hook.replace), i--; continue; }
             }
-            for (size_t m = 0; m < in_words.length; m++) run_modifier(program, in_words.at[m], word, hook.before, line);
+            word->language = language->name;
+            for (size_t m = 0; m < in_words.length; m++) {
+                Word *modifier = in_words.at[m];
+                List body = {0};
+                for (size_t k = 0; k < modifier->line->below.length; k++) push(&body, hook_substitute(modifier->line->below.at[k], 0, "A0", "self[\"definition\"]"));
+                run_self(loading, line, body, word);
+            }
             if (word->level > loading->level) loading->level = word->level;
             rest = hook.phrase;
             open_language = language;
@@ -338,12 +445,15 @@ static void load_file(Loading *loading, const char *path, bool is_program) {
             program->words.at[at] = program->words.at[at - 1], program->words.at[at - 1] = word;
         loading->last = word;
     }
+    if (waiting.length) run_self(loading, waiting.at[0], waiting, NULL);
     if (open) fail(open->line, "this word has no body");
 }
 
 Program *load(const char *file, const char *libraries) {
     Loading loading = {take(sizeof(Program)), libraries, {0}, 0, {0}, {0}, 0, NULL};
     loading.program->libraries = libraries;
+    loading.program->data = loading.program->state = loading.program->told = "";
     load_file(&loading, file, true);
+    loading.program->state = state_of(&loading, NULL);
     return loading.program;
 }
