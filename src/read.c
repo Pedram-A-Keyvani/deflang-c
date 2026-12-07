@@ -28,7 +28,116 @@ static bool balanced(Reading *r, int from, int to) {
     return !depth;
 }
 
+
 static Node *expression(Reading *r, int from, int to);
+
+/* ---- tables written with brackets, and words that take words as written */
+static Word *word_like(Program *program, const char *phrase) {
+    for (size_t i = 0; i < program->words.length; i++) {
+        Word *word = program->words.at[i];
+        for (size_t k = 0; k < word->patterns.length; k++) {
+            Tokens *pattern = word->patterns.at[k];
+            Text said = {0};
+            for (int t = 0; t < pattern->length; t++) add(&said, "%s%s", t ? " " : "", pattern->at[t].text);
+            if (!strcmp(said.at, phrase)) return word;
+        }
+    }
+    return NULL;
+}
+/* the end of the `[...]` that starts at `from`, or -1 */
+static int bracket(Reading *r, int from, int to) {
+    if (from >= to || !is(r->tokens.at[from], "[")) return -1;
+    for (int i = from, depth = 0; i < to; i++)
+        if (!(depth += step(r->tokens.at[i]))) return i + 1;
+    return -1;
+}
+/* NAME[K][K]... as far as `to`: what is under the keys */
+static Node *indexed(Reading *r, int from, int to) {
+    Token name = r->tokens.at[from];
+    if (name.kind != WORD || find(r->scope, name.text) < 0) return NULL;
+    Node *value = node(VARIABLE, name.text, 0);
+    value->variable = find(r->scope, name.text);
+    for (int at = from + 1, end; at < to; at = end) {
+        if ((end = bracket(r, at, to)) < 0) return NULL;
+        Word *under = word_like(r->program, "A0 at A1");
+        Node *key = expression(r, at + 1, end - 1);
+        if (!under || !key) return NULL;
+        Node *call = node(CALL, NULL, 2);
+        call->word = under, call->at[0] = value, call->at[1] = key;
+        value = call;
+    }
+    return value;
+}
+/* NAME[K]... is VALUE: put the value in the table before the last key */
+static Node *put_under(Reading *r, int to) {
+    if (to < 6 || !is(r->tokens.at[1], "[")) return NULL;
+    int last = 1, end = bracket(r, 1, to);
+    while (end >= 0 && end < to && is(r->tokens.at[end], "[")) last = end, end = bracket(r, end, to);
+    if (end < 0 || end + 1 >= to || !is(r->tokens.at[end], "is")) return NULL;
+    Word *put = word_like(r->program, "put A0 in A1 at A2");
+    Node *call = node(CALL, NULL, 3);
+    call->word = put;
+    call->at[0] = expression(r, end + 1, to);
+    call->at[1] = indexed(r, 0, last);
+    call->at[2] = expression(r, last + 1, end - 1);
+    return put && call->at[0] && call->at[1] && call->at[2] ? call : NULL;
+}
+
+/* `self[...]` in a made word is looked up now, and written into it */
+static const char *looked_up(Reading *r, const Word *word, Node **arguments, const char *text) {
+    const char *found;
+    while ((found = strstr(text, "self["))) {
+        const char *end = found + 4;
+        while (*end == '[') {
+            int depth = 0;
+            do { if (!*end) fail(word->line, "a `[` without its `]`"); depth += *end == '[' ? 1 : *end == ']' ? -1 : 0; end++; } while (depth);
+        }
+        Line chain = *word->line;
+        chain.text = copy(found, end - found);
+        chain.below = (List){0};
+        Line *asked = &chain;
+        for (int n = 0; n < word->takes; n++)
+            if (word->written & 1u << n) asked = hook_substitute(asked, 0, form("A%d", n), form("\"%s\"", arguments[n]->text));
+        List lines = {0};
+        push(&lines, line_of(r->line, form("say json text of (%s)", asked->text)));
+        const char *said = compile_time(r->program, r->line, lines);
+        size_t length = strlen(said);
+        while (length && said[length - 1] == '\n') length--;
+        const char *value = copy(said, length);
+        if (!strcmp(value, "\"\"")) fail(r->line, "there is nothing at %s", asked->text);
+        if (!*value || *value == '{' || *value == '[' || strchr(value, '\\')) fail(r->line, "%s is not one number or plain text", asked->text);
+        text = form("%.*s%s%s", (int)(found - text), text, value, end);
+    }
+    return text;
+}
+static Line *filled(Reading *r, const Word *word, Node **arguments, const Line *line) {
+    Line *out = take(sizeof *out);
+    *out = *line;
+    out->text = looked_up(r, word, arguments, line->text);
+    out->below = (List){0};
+    for (size_t i = 0; i < line->below.length; i++) push(&out->below, filled(r, word, arguments, line->below.at[i]));
+    return out;
+}
+/* one word for each set of written values it is used with */
+static Word *made_for(Reading *r, Word *word, Node **arguments) {
+    if (word->does != DEF || !is_template(word)) return word;
+    Text values = {0};
+    add(&values, "%d", word->number);
+    for (int n = 0; n < word->takes; n++)
+        if (word->written & 1u << n) add(&values, " %s", arguments[n]->text);
+    for (size_t i = 0; i < r->program->made.length; i++)
+        if (!strcmp(((Word *)r->program->made.at[i])->values, values.at)) return r->program->made.at[i];
+    Word *made = take(sizeof *made);
+    *made = *word;
+    made->values = values.at;
+    made->body = NULL;
+    made->line = take(sizeof(Line));
+    *made->line = *word->line;
+    made->line->below = (List){0};
+    for (size_t i = 0; i < word->line->below.length; i++) push(&made->line->below, filled(r, word, arguments, word->line->below.at[i]));
+    push(&r->program->made, made);
+    return made;
+}
 
 /* matches pattern[p..] against tokens[t..to); `split` is where its first fixed word fell */
 static bool match(Reading *r, Word *word, Tokens *pattern, int p, int t, int to, Node **arguments, int *split) {
@@ -40,6 +149,11 @@ static bool match(Reading *r, Word *word, Tokens *pattern, int p, int t, int to,
     if (!is_slot(wanted.text, &n)) {
         if (!is(found, wanted.text)) return false;
         if (*split < 0) *split = t;
+        return match(r, word, pattern, p + 1, t + 1, to, arguments, split);
+    }
+    if (word->written & 1u << n) {
+        if (found.kind != WORD) return false;
+        arguments[n] = node(STRING_VALUE, found.text, 0);
         return match(r, word, pattern, p + 1, t + 1, to, arguments, split);
     }
     if (wanted.kind == STRING) {
@@ -91,7 +205,7 @@ static Node *phrase(Reading *r, int from, int to, bool block) {
                 if (!match(r, word, &pattern, 0, from, to, arguments, &split) || split <= best) continue;
                 What what = word->does == SET ? ASSIGN : word->does == CHOOSE ? PICK : word->does == EACH ? LOOP : word->does == REPEAT ? TIMES : word->does == WHILE ? WHILE_LOOP : CALL;
                 chosen = node(what, NULL, word->takes);
-                chosen->word = word;
+                chosen->word = word->written ? made_for(r, word, arguments) : word;
                 memcpy(chosen->at, arguments, word->takes * sizeof *arguments);
                 best = split;
             }
@@ -111,6 +225,10 @@ static Node *simple(Reading *r, int from, int to) {
             n->variable = find(r->scope, token->text);
             return n;
         }
+    }
+    if (to - from >= 4 && is(r->tokens.at[from + 1], "[") && is(r->tokens.at[to - 1], "]")) {
+        Node *n = indexed(r, from, to);
+        if (n) return n;
     }
     if (to - from >= 2 && is(*token, "(") && is(r->tokens.at[to - 1], ")") && balanced(r, from + 1, to - 1))
         return expression(r, from + 1, to - 1);
@@ -196,7 +314,7 @@ static List statements(Program *program, List *lines, Scope *scope) {
             statement->node = expression(&r, from, to);
         } else if (line->below.length) {
             statement->node = phrase(&r, 0, to, true);
-        } else statement->node = expression(&r, 0, to);
+        } else if (!(statement->node = put_under(&r, to))) statement->node = expression(&r, 0, to);
         if (!statement->node && !statement->question && line->below.length && expression(&r, 0, to)) fail(line, "only a loop or a question has lines under it");
         if (!statement->node) fail(line, "cannot read this line: no word fits it, or it uses a name that is never set");
         in_place(line, statement->node, !statement->question);

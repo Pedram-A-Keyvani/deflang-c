@@ -35,8 +35,8 @@ static int wait_for(char **arguments) {
     if (waitpid(child, &status, 0) != child) return 1;
     return WIFEXITED(status) ? WEXITSTATUS(status) : 128;
 }
-static bool compile(const char *c, const char *out) {
-    const char *source = form("%s.c", out), *flags = getenv("DEFLANG_CFLAGS"), *cc = getenv("CC");
+bool build_c(const char *c, const char *out, const char *flags) {
+    const char *source = form("%s.c", out), *cc = getenv("CC");
     FILE *file = fopen(source, "w");
     if (!file || fputs(c, file) < 0 || fclose(file)) fail(NULL, "cannot write %s", source);
     List arguments = {0};
@@ -73,14 +73,14 @@ int main(int count, char **arguments) {
     if (!strcmp(arguments[1], "c")) return fputs(c, stdout) < 0;
     if (!strcmp(arguments[1], "build")) {
         const char *out = count > 3 ? arguments[3] : "program";
-        if (!compile(c, out)) fail(NULL, "gcc could not compile the program");
+        if (!build_c(c, out, getenv("DEFLANG_CFLAGS"))) fail(NULL, "gcc could not compile the program");
         return 0;
     }
     char folder[] = "/tmp/deflang-XXXXXX";
     if (!mkdtemp(folder)) fail(NULL, "cannot make a temporary folder");
     const char *out = form("%s/program", folder);
     int status = 1;
-    if (compile(c, out)) {
+    if (build_c(c, out, getenv("DEFLANG_CFLAGS"))) {
         char *run[] = {(char *)out, NULL};
         status = wait_for(run);
         unlink(out);

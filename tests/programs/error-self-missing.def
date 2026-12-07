@@ -1,0 +1,5 @@
+use core
+self["units"] is a new table
+def A0 (A1 as written) in metres
+    A0 * self["units"][A1]
+say 5 yard in metres

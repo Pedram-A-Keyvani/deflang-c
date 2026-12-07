@@ -3,7 +3,6 @@
  * costs one dlopen. */
 #include "deflang.h"
 #include <dlfcn.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,7 +10,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-static const char *cache_folder(void) {
+const char *cache_folder(void) {
     const char *set = getenv("DEFLANG_CACHE"), *xdg = getenv("XDG_CACHE_HOME"), *home = getenv("HOME");
     const char *folder = set ? set : xdg ? form("%s/deflang", xdg) : home ? form("%s/.cache/deflang", home) : "/tmp/deflang-cache";
     for (const char *c = folder + 1; *c; c++)
@@ -19,7 +18,7 @@ static const char *cache_folder(void) {
     mkdir(folder, 0777);
     return folder;
 }
-static uint64_t hash_of(const char *text, uint64_t hash) {
+unsigned long long hash_of(const char *text, unsigned long long hash) {
     for (const unsigned char *c = (const unsigned char *)text; *c; c++) hash = (hash ^ *c) * 1099511628211ull;
     return hash;
 }
@@ -37,10 +36,10 @@ static char *contents(const char *path) {
 void *plugin_open(const char *source) {
     const char *home = kernel_home();
     /* the name covers the C and the header it is written against, so a changed kernel compiles again */
-    uint64_t hash = hash_of(contents(form("%s/src/deflang.h", home)), hash_of(source, 14695981039346656037ull));
-    const char *folder = cache_folder(), *library = form("%s/hooks-%016llx.so", folder, (unsigned long long)hash);
+    unsigned long long hash = hash_of(contents(form("%s/src/deflang.h", home)), hash_of(source, HASH));
+    const char *folder = cache_folder(), *library = form("%s/hooks-%016llx.so", folder, hash);
     if (access(library, R_OK)) {
-        const char *c = form("%s/hooks-%016llx.c", folder, (unsigned long long)hash), *temporary = form("%s.%d", library, (int)getpid());
+        const char *c = form("%s/hooks-%016llx.c", folder, hash), *temporary = form("%s.%d", library, (int)getpid());
         FILE *file = fopen(c, "w");
         if (!file || fputs(source, file) < 0 || fclose(file)) fail(NULL, "cannot write %s", c);
         const char *cc = getenv("CC");

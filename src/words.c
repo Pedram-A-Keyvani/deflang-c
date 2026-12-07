@@ -14,7 +14,8 @@ typedef struct {
     Tokens words;            /* how a statement or flag is written: its name, or its `words` */
     Slot *define, *body, *line;
 } Entry;
-typedef struct { Program *program; const char *libraries; List loaded; int level; List entries, pending; int slots; } Loading;
+#define LEVELS 1000
+typedef struct { Program *program; const char *libraries; List loaded; int level; List entries, pending; int slots; Word *last; /* the word defined last */ } Loading;
 
 bool is_slot(const char *text, int *number) {
     if (text[0] != 'A' || text[1] < '0' || text[1] > '7' || text[2]) return false;
@@ -31,6 +32,17 @@ static bool starts(const char *text, const char *word, const char **rest) {
 static void add_pattern(Word *word, Line *line, const char *text) {
     Tokens *pattern = take(sizeof *pattern);
     *pattern = tokens_of(line, text);
+    int kept = 0; /* `( A1 as written )` is the slot A1, taken as written */
+    for (int i = 0; i < pattern->length; i++) {
+        Token *at = &pattern->at[i];
+        int n;
+        if (i + 4 < pattern->length && !strcmp(at[0].text, "(") && is_slot(at[1].text, &n) && !strcmp(at[2].text, "as") && !strcmp(at[3].text, "written") && !strcmp(at[4].text, ")")) {
+            word->written |= 1u << n;
+            pattern->at[kept++] = at[1];
+            i += 4;
+        } else pattern->at[kept++] = *at;
+    }
+    pattern->length = kept;
     bool fixed = false, seen[8] = {0};
     for (int i = 0; i < pattern->length; i++) {
         Token *token = &pattern->at[i];
@@ -215,6 +227,41 @@ static List spliced(List lines, size_t at, List with) {
     return out;
 }
 
+/* A def-lang word `W... (A0 as written)` that speaks of `self` is a modifier: in front of a
+ * definition, it runs while compiling, with A0 the table of what is being made. */
+static Word *modifier_word(Program *program, const char *text, const char **rest) {
+    for (size_t i = 0; i < program->words.length; i++) {
+        Word *word = program->words.at[i];
+        if (word->does != DEF || word->takes != 1 || word->written != 1) continue;
+        Tokens *pattern = word->patterns.at[0];
+        if (pattern->length < 2 || strcmp(pattern->at[pattern->length - 1].text, "A0")) continue;
+        const char *at = text;
+        int p = 0;
+        while (p < pattern->length - 1 && starts(at, pattern->at[p].text, &at)) p++;
+        if (p == pattern->length - 1) { *rest = at; return word; }
+    }
+    return NULL;
+}
+static void run_modifier(Program *program, Word *modifier, Word *word, Word *before, Line *where) {
+    List lines = {0};
+    push(&lines, line_of(where, "self[\"last word\"] is a new table"));
+    push(&lines, line_of(where, form("self[\"last word\"][\"level\"] is %d", before ? before->level : word->level)));
+    push(&lines, line_of(where, "definition is a new table"));
+    push(&lines, line_of(where, form("definition[\"level\"] is %d", word->level)));
+    push(&lines, line_of(where, form("definition[\"naming\"] is %s", word->naming ? "true" : "false")));
+    for (size_t i = 0; i < modifier->line->below.length; i++) push(&lines, hook_substitute(modifier->line->below.at[i], 0, "A0", "definition"));
+    push(&lines, line_of(where, "say definition[\"level\"]"));
+    push(&lines, line_of(where, "say definition[\"naming\"]"));
+    const char *said = compile_time(program, where, lines);
+    /* the last two lines said: what the body said itself is before them */
+    const char *end = said + strlen(said), *second = end, *first;
+    for (int newlines = 0; second > said && !(second[-1] == '\n' && ++newlines == 2);) second--;
+    first = second > said ? second - 1 : said;
+    while (first > said && first[-1] != '\n') first--;
+    if (sscanf(first, "%d", &word->level) != 1) fail(where, "a modifier left no level");
+    word->naming = !strncmp(second, "True", 4);
+}
+
 static void load_file(Loading *loading, const char *path, bool is_program) {
     for (size_t i = 0; i < loading->loaded.length; i++)
         if (!strcmp(loading->loaded.at[i], path)) return;
@@ -227,13 +274,21 @@ static void load_file(Loading *loading, const char *path, bool is_program) {
         Line *line = lines.at[i];
         const char *text = line->text, *rest;
         if (declared(loading, line)) { if (open) fail(open->line, "this word has no body"); continue; }
-        List modifiers = {0};
-        Entry *modifier;
-        while ((modifier = entry_of(loading, "modifier", text, &rest))) push(&modifiers, modifier), text = rest;
+        if (!strncmp(line->text, "self[", 5)) { push(&loading->program->self_lines, line); continue; }
+        List modifiers = {0}, in_words = {0};
+        for (;;) {
+            Entry *modifier = entry_of(loading, "modifier", text, &rest);
+            Word *spoken = modifier ? NULL : modifier_word(loading->program, text, &rest);
+            const char *after;
+            if (modifier) push(&modifiers, modifier);
+            else if (spoken && entry_of(loading, "language", rest, &after)) push(&in_words, spoken);
+            else break;
+            text = rest;
+        }
         Entry *language = entry_of(loading, "language", text, &rest);
-        Hook hook = {program, line, NULL, program->words.length ? program->words.at[program->words.length - 1] : NULL, NULL, {0}, {0}, is_program};
+        Hook hook = {program, line, NULL, loading->last, NULL, {0}, {0}, is_program};
         if (!language) {
-            if (modifiers.length || open) fail(line, "a word was expected here");
+            if (modifiers.length || in_words.length || open) fail(line, "a word was expected here");
             Entry *statement = written_by(loading, "statement", line, &hook);
             if (statement) {
                 run(loading, statement->line, &hook);
@@ -248,7 +303,7 @@ static void load_file(Loading *loading, const char *path, bool is_program) {
             if (open_language != language) fail(line, "these phrases cannot share a body");
         } else {
             word = take(sizeof *word);
-            word->level = loading->level + 1;
+            word->level = loading->level + LEVELS; /* room below it for looser ones */
             hook.word = word, hook.phrase = rest;
             run(loading, language->define, &hook);
             for (size_t m = 0; m < modifiers.length; m++) run(loading, ((Entry *)modifiers.at[m])->define, &hook);
@@ -263,6 +318,7 @@ static void load_file(Loading *loading, const char *path, bool is_program) {
                 line->below.length--; /* the flag's line is used up */
                 if (hook.replace.length) { lines = spliced(lines, i, hook.replace), i--; continue; }
             }
+            for (size_t m = 0; m < in_words.length; m++) run_modifier(program, in_words.at[m], word, hook.before, line);
             if (word->level > loading->level) loading->level = word->level;
             rest = hook.phrase;
             open_language = language;
@@ -277,12 +333,16 @@ static void load_file(Loading *loading, const char *path, bool is_program) {
         if (body) run(loading, language->body, &hook);
         word->number = program->words.length;
         push(&program->words, word);
+        /* the words are kept loosest first: a looser one goes before those tighter than it */
+        for (size_t at = program->words.length - 1; at && ((Word *)program->words.at[at - 1])->level > word->level; at--)
+            program->words.at[at] = program->words.at[at - 1], program->words.at[at - 1] = word;
+        loading->last = word;
     }
     if (open) fail(open->line, "this word has no body");
 }
 
 Program *load(const char *file, const char *libraries) {
-    Loading loading = {take(sizeof(Program)), libraries, {0}, 0, {0}, {0}, 0};
+    Loading loading = {take(sizeof(Program)), libraries, {0}, 0, {0}, {0}, 0, NULL};
     loading.program->libraries = libraries;
     load_file(&loading, file, true);
     return loading.program;

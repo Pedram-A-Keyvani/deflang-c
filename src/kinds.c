@@ -196,14 +196,25 @@ static Kinds statements(Types *types, Instance *instance, List *lines, Kinds res
     return result;
 }
 
+static bool speaks_of_self(const List *lines) {
+    for (size_t i = 0; i < lines->length; i++) {
+        const Line *line = lines->at[i];
+        if (strstr(line->text, "self[") || speaks_of_self(&line->below)) return true;
+    }
+    return false;
+}
+bool is_template(const Word *word) { return word->written && speaks_of_self(&word->line->below); }
+
 Types *work_out(Program *program) {
     Types *types = take(sizeof *types);
     types->program = program;
     Instance *main = take(sizeof *main);
     main->body = take(sizeof(Body));
-    for (size_t i = 0; i <= program->words.length; i++) { /* every body is read first */
-        Word *word = i < program->words.length ? program->words.at[i] : NULL;
+    /* every body is read first: the words', the program's, then those made while reading */
+    for (size_t i = 0; i <= program->words.length + program->made.length; i++) {
+        Word *word = i < program->words.length ? program->words.at[i] : i > program->words.length ? program->made.at[i - program->words.length - 1] : NULL;
         if (word && word->does != DEF) continue;
+        if (word && i < program->words.length && is_template(word)) continue; /* only what is made of it is read */
         Body *body = word ? (word->body = take(sizeof(Body))) : main->body;
         for (int n = 0; word && n < word->takes; n++) push(&body->scope.names, form("A%d", n));
         body->scope.parameters = word ? word->takes : 0;

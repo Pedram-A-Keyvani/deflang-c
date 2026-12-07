@@ -147,6 +147,45 @@ ccode A0 is a number
 library word that calls no def-lang word costs nothing to call, and an error in it is reported at
 the line that uses it.
 
+### Saying how tight a word is
+
+A word defined later is tighter: a line is split by the earlier, looser words first. Modifiers say
+otherwise: `beside` puts a word on the level of the one before it (read from the left), `looser`
+below it, and `tighter` is what a word is anyway, said aloud:
+
+```
+tighter def A0 times A1     // 1 plus 2 times 3  is  1 plus (2 times 3)
+looser def A0 then A1       // looser than times, and still tighter than plus
+```
+
+### `self`: def-lang that runs while compiling
+
+A line that starts `self[` runs while compiling, and fills `self`, an ordinary table. Any key can
+be added. A word that takes a word **as written** and speaks of `self` is looked up while
+compiling, so the app holds only the value:
+
+```
+self["units"] is a new table
+self["units"]["km"] is 1000
+
+def A0 (A1 as written) in metres
+    A0 * self["units"][A1]
+
+say 5 km in metres          // the app multiplies by 1000
+```
+
+A def-lang word of the form `NAME (A0 as written)` that speaks of `self` is also a modifier: in
+front of a definition it runs while compiling, with A0 the table of what is being made (`level`,
+`naming`), and `self["last word"]["level"]` the level of the word before:
+
+```
+def alongside (A0 as written)
+    A0["level"] is self["last word"]["level"]
+```
+
+Brackets read and set tables while the app runs too: `prices["tea"] is 3`. What runs while
+compiling is built by the same compiler, run, and kept in the cache folder.
+
 ### What the compiler does itself
 
 Only what needs part of a line to wait, or a name to be set: **set**, **choose**, **each**, **repeat**

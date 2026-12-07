@@ -1,0 +1,14 @@
+use core
+
+// a modifier written in def-lang: it changes what is being made, while compiling
+def alongside (A0 as written)
+    A0["level"] is self["last word"]["level"]
+
+def A0 minus A1
+    A0 - A1
+
+// on the level of minus, so a line is read from the left; without alongside this says 5
+alongside def A0 plus A1
+    A0 + A1
+
+say 10 minus 2 plus 3

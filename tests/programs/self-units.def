@@ -1,0 +1,18 @@
+use core
+
+// a section of self that the compiler knows nothing about
+self["units"] is a new table
+self["units"]["km"] is 1000
+self["units"]["mile"] is 1.609 * self["units"]["km"]
+
+def A0 (A1 as written) in metres
+    A0 * self["units"][A1]
+
+say 5 km in metres
+say 2 mile in metres
+
+// tables with brackets work while running too
+prices is a new table
+prices["tea"] is 3
+prices["tea"] is prices["tea"] + 1
+say prices["tea"]

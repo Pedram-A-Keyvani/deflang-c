@@ -45,6 +45,8 @@ typedef struct {
     bool naming;   /* A0 is the name of a variable, which gets what the word gives */
     bool blocks;   /* the lines below it can be its last argument */
     bool leftward; /* a phrase that begins with an argument groups from the left: a - b - c */
+    unsigned written; /* a bit for each argument taken as written: (A1 as written) */
+    const char *values; /* a made word: what was written */
     List versions; /* of Version, for CCODE */
     Answers answers; /* a question the compiler can answer itself, */
     unsigned asks;   /* ASKS_KIND: yes when A0 is one of these kinds */
@@ -55,6 +57,8 @@ typedef struct {
     List words;  /* of Word, loosest first */
     List shared; /* of Line: C that a library's words share */
     List main;   /* of Line: the program's own lines */
+    List self_lines; /* of Line: `self[...] is ...`, run while compiling */
+    List made;   /* of Word: words made for one use of a word that takes words as written */
     const char *libraries; /* the folder of the standard libraries */
 } Program;
 Program *load(const char *file, const char *libraries);
@@ -107,6 +111,7 @@ typedef struct Body { List lines; Scope scope; int first, last; } Body; /* its n
 typedef struct { Word *word; Body *body; Kinds *given, *variables, *nodes, result; int number; } Instance;
 typedef struct { Program *program; List instances; /* the program's own lines first */ bool changed; } Types;
 Types *work_out(Program *program);
+bool is_template(const Word *word); /* takes words as written and speaks of self: read for each use */
 Kinds kinds_of(const Instance *instance, const Node *node);
 /* a question about kinds: yes, no, only the app knows, nothing reaches it yet, or not such a question */
 typedef enum { NO, YES, AT_RUN, NOT_YET, NOT_ASKED } Answer;
@@ -122,4 +127,12 @@ char *report(const Types *types); /* what was worked out, to be read */
 
 /* emit.c */
 char *translate(Program *program);
+
+/* comptime.c: def-lang that runs while compiling */
+Line *line_of(const Line *where, const char *text);
+const char *compile_time(Program *program, const Line *where, List lines);
+bool build_c(const char *c, const char *out, const char *flags); /* main.c */
+#define HASH 14695981039346656037ull
+unsigned long long hash_of(const char *text, unsigned long long hash); /* hooks.c */
+const char *cache_folder(void);
 #endif
