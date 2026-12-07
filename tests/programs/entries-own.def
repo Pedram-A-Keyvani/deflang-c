@@ -1,0 +1,34 @@
+use core
+
+// a program declares its own words for the pieces of a definition
+language describe
+    on define in c
+        self->word->does = DEF;
+        self->word->reads = BODY_WORDS;
+        self->word->leftward = true;
+modifier alongside
+    on define in c
+        if (self->before) self->word->level = self->before->level;
+flag foreach
+    words foreach A0 of A1
+    on define in c
+        char *values = copy(self->args[1], strlen(self->args[1]));
+        for (char *value = strtok(values, " "); value; value = strtok(NULL, " ")) {
+            Line *one = hook_substitute(self->line, 1, self->args[0], value);
+            if (self->replace.length) one->text = form("alongside %s", one->text);
+            push(&self->replace, one);
+        }
+
+describe A0 plus A1
+    A0 + A1
+alongside describe A0 minus A1
+    A0 - A1
+
+describe pick V A0
+    foreach V of first last
+    V of A0
+
+say 5 plus 3
+say 5 minus 3
+say pick first numbers from 4 to 9
+say pick last numbers from 4 to 9

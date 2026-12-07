@@ -1,0 +1,7 @@
+use core
+statement shout
+    words shout A0
+    on line in c
+        printf("%s\n", self->args[0]); fflush(stdout);
+shout hello
+say 1

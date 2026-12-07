@@ -1,0 +1,2 @@
+error-entries-field.def, line 2: an entry has `words` and hooks: `on define in c`, `on body in c` or `on line in c`
+    loudly yes

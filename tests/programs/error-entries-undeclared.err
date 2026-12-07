@@ -1,0 +1,2 @@
+error-entries-undeclared.def, line 1: cannot read this line: no word fits it, or it uses a name that is never set
+    def double A0

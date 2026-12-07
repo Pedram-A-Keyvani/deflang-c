@@ -48,7 +48,7 @@ static bool match(Reading *r, Word *word, Tokens *pattern, int p, int t, int to,
         if (*split < 0) *split = t;
         return match(r, word, pattern, p + 1, t + 1, to, arguments, split);
     }
-    bool name = n == 0 && (word->does == SET || word->does == EACH || word->naming);
+    bool name = n == 0 && word->naming;
     if (name) {
         if (found.kind != WORD) return false;
         int variable = find(r->scope, found.text);
@@ -60,7 +60,7 @@ static bool match(Reading *r, Word *word, Tokens *pattern, int p, int t, int to,
     if (p + 1 == pattern->length) return (arguments[n] = expression(r, t, to)) != NULL;
     Token next = pattern->at[p + 1];
     /* a phrase that begins with an argument groups from the left: a - b - c */
-    bool from_right = p == 0 && (word->does == DEF || word->does == CCODE);
+    bool from_right = p == 0 && word->leftward;
     for (int k = 1; k < to - t; k++) {
         int at = from_right ? to - k : t + k;
         bool fits = next.kind == STRING && is_slot(next.text, NULL) ? r->tokens.at[at].kind == STRING
@@ -81,7 +81,7 @@ static Node *phrase(Reading *r, int from, int to, bool block) {
         Node *chosen = NULL;
         for (; i < words->length && ((Word *)words->at[i])->level == level; i++) {
             Word *word = words->at[i];
-            if (block && word->does != EACH && word->does != REPEAT && word->does != WHILE) continue;
+            if (block && !word->blocks) continue;
             for (size_t k = 0; k < word->patterns.length; k++) {
                 Tokens pattern = *(Tokens *)word->patterns.at[k];
                 if (block) pattern.length -= 2; /* for each x in y : body, with the body below */
@@ -152,7 +152,7 @@ static void names(Program *program, List *lines, Scope *scope) {
             if (start && !is(tokens.at[start - 1], ":")) continue;
             for (size_t w = 0; w < program->words.length; w++) {
                 Word *word = program->words.at[w];
-                if (word->does != SET && word->does != EACH && !word->naming) continue;
+                if (!word->naming) continue;
                 for (size_t k = 0; k < word->patterns.length; k++) {
                     Tokens *pattern = word->patterns.at[k];
                     int t = start, p = 0, n;

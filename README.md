@@ -94,10 +94,47 @@ Before writing C, the compiler works out what kinds of value can be where, from 
 each combination of kinds they are given. Where a value can only be a whole number,
 a number or a truth, it becomes a plain C one.
 
+### Entries: the words a library is written with
+
+The kernel reads `use` and four words that declare an entry: `language`, `modifier`, `statement`
+and `flag`. Everything else on a line (`def`, `ccode`, `beside`, `naming`, `cshared`, `for ... in`,
+`kernel set`) is declared in a library, `entries.def` in `deflang-lib`, and what it does is the
+**C of its hooks**: ordinary C that the kernel runs while it reads the library, and that can read
+and change anything the kernel keeps about the word or line. A library, or a program, declares its
+own the same way:
+
+```
+modifier alongside              // on the level of the word before
+    on define in c
+        if (self->before) self->word->level = self->before->level;
+
+statement shout
+    words shout A0              // a whole line: shout hello
+    on line in c
+        printf("%s\n", self->args[0]); fflush(stdout);
+```
+
+| Under an entry | Meaning |
+|---|---|
+| `words PATTERN` | how a statement or flag is written; `A0`, `A1`, ... take the words in their places, the last takes the rest |
+| `on define in c` | a language, modifier or flag: runs when a word is made, before its phrase is read |
+| `on body in c` | a language: runs when the lines below a word are known (`ccode` reads its `given` lines here) |
+| `on line in c` | a statement: runs when its line is read |
+
+A hook is the body of `void hook(Hook *self)`, written against [src/deflang.h](src/deflang.h): the
+word being made (`level`, `naming`, `blocks`, `leftward`, `does`, `reads`, `versions`), the word
+before it, its phrase, its lines, what `words` took, lines to read in its place (`replace`), and
+every function of the kernel. The C of a library's hooks is compiled once, with `gcc`, into
+`~/.cache/deflang` (or `DEFLANG_CACHE`), named by a hash of the C and of `deflang.h`; a library
+whose hooks have not changed costs a `dlopen`, a few milliseconds.
+
+Hooks are C. A hook in def-lang, and a modifier in front of a name (`shared visits is 0`), are not
+here yet.
+
 ### What the compiler does itself
 
-Only what needs part of a line to wait, or a name to be set: `forms.def` in `deflang-lib` gives
-the words for **set**, **choose**, **each**, **repeat** and **while**.
+Only what needs part of a line to wait, or a name to be set: **set**, **choose**, **each**, **repeat**
+and **while**. `forms.def` in `deflang-lib` gives them their phrases.
 
 ## The library
 

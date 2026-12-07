@@ -31,14 +31,18 @@ Tokens tokens_of(const Line *line, const char *text);
 
 /* words.c */
 typedef enum { DEF, CCODE, SET, CHOOSE, EACH, REPEAT, WHILE } Does;
+typedef enum { BODY_NONE, BODY_WORDS, BODY_VERSIONS } BodyKind; /* how a word's body is read: not at all, as def-lang lines, or as C versions */
 typedef struct { const char *given[8]; const char *gives; List among; Line *line; } Version; /* among: the kinds a value is one of */
 typedef struct {
     Does does;
+    BodyKind reads;
     List patterns; /* of Tokens */
     Line *line;    /* its header: the body is below it */
     int level;     /* a word of a lower level is looser */
     int takes;     /* A0, A1, ... */
     bool naming;   /* A0 is the name of a variable, which gets what the word gives */
+    bool blocks;   /* the lines below it can be its last argument */
+    bool leftward; /* a phrase that begins with an argument groups from the left: a - b - c */
     List versions; /* of Version, for CCODE */
     int number;
     struct Body *body; /* for DEF */
@@ -50,6 +54,26 @@ typedef struct {
     const char *libraries; /* the folder of the standard libraries */
 } Program;
 Program *load(const char *file, const char *libraries);
+
+/* hooks: C that an entry (`language`, `modifier`, `statement`, `flag`) of a library runs while
+ * the library is read. The libraries' C is compiled once and kept (hooks.c); it sees the kernel
+ * through this header, and the kernel's functions above. */
+typedef struct Hook {
+    Program *program;
+    Line *line;          /* the header of a word, or the line of a statement */
+    Word *word;          /* the word being made (a new one, with its level one past the last); NULL for a statement */
+    Word *before;        /* the word made before it, or NULL */
+    const char *phrase;  /* a word's phrase as written, after its modifiers and language; a hook may change it */
+    const char *args[8]; /* what the `words` of a flag or statement took: A0, A1, ... */
+    List replace;        /* lines to read in the place of `line`, when a hook sets it */
+    bool in_program;     /* the line is in the program, not a library */
+} Hook;
+typedef void (*HookFunction)(Hook *);
+/* a copy of `line` with NAME written as VALUE, without its first `skip` lines below */
+Line *hook_substitute(const Line *line, size_t skip, const char *name, const char *value);
+void *plugin_open(const char *source);  /* hooks.c: compile (or find compiled) and load C */
+void *plugin_function(void *plugin, const char *name);
+const char *kernel_home(void);          /* main.c: the folder with src/ and runtime/ */
 bool is_slot(const char *text, int *number);
 
 /* read.c */

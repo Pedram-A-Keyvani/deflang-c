@@ -8,7 +8,7 @@
 #include <unistd.h>
 #include <limits.h>
 
-static const char *home(void) { /* where runtime/ is */
+const char *kernel_home(void) { /* where src/ and runtime/ are */
     const char *set = getenv("DEFLANG_HOME");
     if (set) return set;
     char path[PATH_MAX];
@@ -21,7 +21,7 @@ static const char *home(void) { /* where runtime/ is */
 }
 static const char *library(void) { /* the words: DEFLANG_LIB, or the deflang-lib folder beside this one */
     const char *set = getenv("DEFLANG_LIB");
-    return set ? set : form("%s/../deflang-lib", home());
+    return set ? set : form("%s/../deflang-lib", kernel_home());
 }
 static int wait_for(char **arguments) {
     pid_t child = fork();
@@ -51,7 +51,7 @@ static bool compile(const char *c, const char *out) {
     const char *chosen = flags ? flags : "-O3 -flto -falign-jumps=32 -falign-loops=32" FASTER;
     char *words = copy(chosen, strlen(chosen));
     for (char *word = strtok(words, " "); word; word = strtok(NULL, " ")) push(&arguments, word);
-    const char *fixed[] = {"-std=gnu17", "-D_GNU_SOURCE", "-w", "-I", form("%s/runtime", home()), source, form("%s/runtime/dl.c", home()), "-o", out, "-lm", "-pthread"};
+    const char *fixed[] = {"-std=gnu17", "-D_GNU_SOURCE", "-w", "-I", form("%s/runtime", kernel_home()), source, form("%s/runtime/dl.c", kernel_home()), "-o", out, "-lm", "-pthread"};
     for (size_t i = 0; i < sizeof fixed / sizeof *fixed; i++) push(&arguments, (void *)fixed[i]);
     push(&arguments, NULL);
     int status = wait_for((char **)arguments.at);
