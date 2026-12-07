@@ -131,13 +131,12 @@ static void times(Writer *w, Node *node) {
     add(&w->out, "}\n");
 }
 static void repeat_while(Writer *w, Node *node) {
-    const char *where = site(w);
     int n = w->next++;
-    add(&w->out, "for (int64_t again%d = 0;; again%d++) {\n", n, n);
+    add(&w->out, "for (;;) {\n");
     Value question = emit(w, node->at[0], false);
     add(&w->out, "bool go%d = %s;\n", n, truth(question));
     release(w, question);
-    add(&w->out, "if (!go%d) break;\nif (again%d >= 100000) dl_error(%s, \"repeat while ran 100000 times: is it ever false?\");\n", n, n, where);
+    add(&w->out, "if (!go%d) break;\n", n);
     body_of(w, node);
     add(&w->out, "}\n");
 }

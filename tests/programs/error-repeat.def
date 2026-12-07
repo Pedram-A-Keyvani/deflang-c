@@ -1,4 +1,0 @@
-use core
-
-n is 0
-repeat while n < 5 : n is n + 0

@@ -1,2 +1,0 @@
-error-repeat.def, line 4: repeat while ran 100000 times: is it ever false?
-    repeat while n < 5 : n is n + 0
