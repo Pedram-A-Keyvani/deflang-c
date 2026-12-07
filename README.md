@@ -131,6 +131,22 @@ whose hooks have not changed costs a `dlopen`, a few milliseconds.
 Hooks are C. A hook in def-lang, and a modifier in front of a name (`shared visits is 0`), are not
 here yet.
 
+### Questions answered while compiling
+
+A C word that only asks something can say so with an `answers` line, and the compiler answers it
+when it knows the kinds, leaving only the chosen part of `X if QUESTION otherwise Y` in the app:
+
+```
+ccode A0 is a number
+    answers int or float
+    given value, gives bool
+        return A0.tag == DL_INT || A0.tag == DL_FLOAT;
+```
+
+`answers and`, `answers or` and `answers not` are for words that join or turn such questions. A
+library word that calls no def-lang word costs nothing to call, and an error in it is reported at
+the line that uses it.
+
 ### What the compiler does itself
 
 Only what needs part of a line to wait, or a name to be set: **set**, **choose**, **each**, **repeat**

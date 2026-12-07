@@ -92,6 +92,26 @@ static void more(Types *types, Kinds *into, Kinds kinds) {
 static Kinds listed(Kinds kinds) { return kinds & RANGE ? (kinds & ~RANGE) | LIST : kinds; }
 
 static Kinds statements(Types *types, Instance *instance, List *lines, Kinds result);
+/* Only questions made of questions about names and written values are answered: they do
+ * nothing but answer, so leaving them out of the app changes nothing. */
+Answer answered(const Instance *instance, const Node *node) {
+    if (node->what != CALL || node->word->answers == ASKS_NOTHING) return NOT_ASKED;
+    const Word *word = node->word;
+    if (word->answers == ASKS_KIND) {
+        const Node *about = node->at[0];
+        if (about->what != VARIABLE && about->what != INTEGER && about->what != REAL && about->what != STRING_VALUE) return NOT_ASKED;
+        Kinds kinds = instance->nodes[about->id - instance->body->first];
+        return !kinds ? NOT_YET : !(kinds & ~word->asks) ? YES : !(kinds & word->asks) ? NO : AT_RUN;
+    }
+    Answer a = answered(instance, node->at[0]);
+    if (word->answers == ASKS_NOT) return a == YES ? NO : a == NO ? YES : a;
+    Answer b = answered(instance, node->at[1]), settles = word->answers == ASKS_AND ? NO : YES;
+    if (a == NOT_ASKED || b == NOT_ASKED) return NOT_ASKED;
+    if (a == settles || b == settles) return settles;
+    if (a == NOT_YET || b == NOT_YET) return NOT_YET;
+    return a == AT_RUN || b == AT_RUN ? AT_RUN : a;
+}
+
 static Kinds expression(Types *types, Instance *instance, Node *node, bool ranges) {
     Kinds kinds = 0, given[8];
     switch (node->what) {
@@ -107,10 +127,13 @@ static Kinds expression(Types *types, Instance *instance, Node *node, bool range
         more(types, &instance->variables[node->at[0]->variable], expression(types, instance, node->at[1], false));
         kinds = NOTHING;
         break;
-    case PICK:
+    case PICK: { /* a part that can never be chosen gives nothing, and is not written */
         expression(types, instance, node->at[1], false);
-        kinds = expression(types, instance, node->at[0], false) | expression(types, instance, node->at[2], false);
+        Answer answer = answered(instance, node->at[1]);
+        if (answer != NO && answer != NOT_YET) kinds |= expression(types, instance, node->at[0], false);
+        if (answer != YES && answer != NOT_YET) kinds |= expression(types, instance, node->at[2], false);
         break;
+    }
     case LOOP: {
         Kinds items = expression(types, instance, node->at[1], true), item = 0;
         if (items & RANGE) item |= INT;

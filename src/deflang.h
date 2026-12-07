@@ -32,6 +32,8 @@ Tokens tokens_of(const Line *line, const char *text);
 /* words.c */
 typedef enum { DEF, CCODE, SET, CHOOSE, EACH, REPEAT, WHILE } Does;
 typedef enum { BODY_NONE, BODY_WORDS, BODY_VERSIONS } BodyKind; /* how a word's body is read: not at all, as def-lang lines, or as C versions */
+/* what the compiler knows about a question without running it */
+typedef enum { ASKS_NOTHING, ASKS_KIND, ASKS_AND, ASKS_OR, ASKS_NOT } Answers;
 typedef struct { const char *given[8]; const char *gives; List among; Line *line; } Version; /* among: the kinds a value is one of */
 typedef struct {
     Does does;
@@ -44,6 +46,8 @@ typedef struct {
     bool blocks;   /* the lines below it can be its last argument */
     bool leftward; /* a phrase that begins with an argument groups from the left: a - b - c */
     List versions; /* of Version, for CCODE */
+    Answers answers; /* a question the compiler can answer itself, */
+    unsigned asks;   /* ASKS_KIND: yes when A0 is one of these kinds */
     int number;
     struct Body *body; /* for DEF */
 } Word;
@@ -104,6 +108,9 @@ typedef struct { Word *word; Body *body; Kinds *given, *variables, *nodes, resul
 typedef struct { Program *program; List instances; /* the program's own lines first */ bool changed; } Types;
 Types *work_out(Program *program);
 Kinds kinds_of(const Instance *instance, const Node *node);
+/* a question about kinds: yes, no, only the app knows, nothing reaches it yet, or not such a question */
+typedef enum { NO, YES, AT_RUN, NOT_YET, NOT_ASKED } Answer;
+Answer answered(const Instance *instance, const Node *node);
 Kinds takes(const char *kind);  /* what `given KIND` accepts */
 Kinds gives(const Version *version);
 int version_for(const Word *word, const Kinds *given, bool *certain); /* the first that can; -1: none */

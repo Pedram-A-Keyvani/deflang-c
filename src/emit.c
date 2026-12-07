@@ -6,7 +6,7 @@
 #include <string.h>
 #include <errno.h>
 
-typedef struct { Program *program; Types *types; Instance *instance; Text out, fixed, setup; Line *line; int next, site, texts; } Writer;
+typedef struct { Program *program; Types *types; Instance *instance; Text out, fixed, setup; Line *line; int next, site, texts; bool through; } Writer;
 typedef struct { const char *name; bool owned; Kinds kinds; } Value;
 
 static bool plain(Kinds kinds) { return kinds == INT || kinds == FLOAT || kinds == BOOL; }
@@ -40,6 +40,7 @@ static bool in_library(Writer *w, const char *file) {
     return !strncmp(file, w->program->libraries, folder) && file[folder] == '/';
 }
 static const char *site(Writer *w) {
+    if (w->through) return "where"; /* an error is reported where this word is used */
     int n = w->site++;
     bool library = in_library(w, w->line->file);
     add(&w->fixed, "static const dl_site site%d = {%s, %d, %s, %d};\n", n, quoted(w->line->file), w->line->number, quoted(w->line->text), library);
@@ -141,6 +142,26 @@ static void repeat_while(Writer *w, Node *node) {
     add(&w->out, "}\n");
 }
 
+/* A library word that calls no def-lang word cannot call itself, so its calls need no
+ * count of depth, and it is handed the place that uses it: no cost while running. */
+static bool calls_def(const Node *node) {
+    if (!node) return false;
+    if (node->what == CALL && node->word->does == DEF) return true;
+    for (int i = 0; i < node->length; i++)
+        if (calls_def(node->at[i])) return true;
+    for (size_t i = 0; i < node->block.length; i++)
+        if (calls_def(((Statement *)node->block.at[i])->node) || ((Statement *)node->block.at[i])->block.length) return true;
+    return false;
+}
+static bool through(Writer *w, const Instance *instance) {
+    if (!in_library(w, instance->word->line->file)) return false;
+    for (size_t i = 0; i < instance->body->lines.length; i++) {
+        const Statement *s = instance->body->lines.at[i];
+        if (s->block.length || calls_def(s->node)) return false;
+    }
+    return true;
+}
+
 /* a def-lang word: straight to the function for the kinds, or a choice by the tags */
 static Value call(Writer *w, Node *node, Value *values, Kinds result) {
     Word *word = node->word;
@@ -149,8 +170,12 @@ static Value call(Writer *w, Node *node, Value *values, Kinds result) {
     int all = combinations(given, word->takes);
     const char *where = site(w);
     Value out = fresh(w, result, empty(result));
-    if (in_library(w, word->line->file) && !in_library(w, w->line->file)) add(&w->out, "dl_user = %s;\n", where);
-    add(&w->out, "dl_enter(%s);\n", where);
+    Kinds any[8];
+    for (int n = 0; n < word->takes; n++) any[n] = all <= MOST ? 0 : ANY;
+    if (all <= MOST) combination(given, word->takes, 0, any);
+    bool handed = through(w, instance_for(w->types, word, any));
+    if (!handed && in_library(w, word->line->file) && !in_library(w, w->line->file)) add(&w->out, "dl_user = %s;\n", where);
+    if (!handed) add(&w->out, "dl_enter(%s);\n", where);
     for (int c = 0; c < (all <= MOST ? all : 1); c++) {
         Kinds one[8];
         if (all <= MOST) combination(given, word->takes, c, one);
@@ -159,14 +184,14 @@ static Value call(Writer *w, Node *node, Value *values, Kinds result) {
         Text test = {0}, passed = {0};
         for (int n = 0; n < word->takes; n++) {
             if (all <= MOST && one[n] != given[n]) add(&test, "%s%s.tag == %s", test.length ? " && " : "", values[n].name, tag_of(one[n]));
-            add(&passed, "%s%s", n ? ", " : "", as(values[n], one[n]));
+            add(&passed, "%s%s", n || handed ? ", " : "", as(values[n], one[n]));
         }
         if (all > 1 && all <= MOST) add(&w->out, "%sif (%s) ", c ? "else " : "", test.at);
-        Value got = {form("f%d(%s)", to->number, passed.length ? passed.at : ""), true, to->result};
+        Value got = {form("f%d(%s%s)", to->number, handed ? where : "", passed.length ? passed.at : ""), true, to->result};
         add(&w->out, "{ %s got = %s; %s = %s; }\n", held(to->result), got.name, out.name, as((Value){"got", true, to->result}, result));
     }
     if (all > 1 && all <= MOST) add(&w->out, "else dl_error(%s, \"the compiler mistook a kind\");\n", where);
-    add(&w->out, "dl_leave();\n");
+    if (!handed) add(&w->out, "dl_leave();\n");
     return out;
 }
 
@@ -242,6 +267,13 @@ static Value emit(Writer *w, Node *node, bool ranges) {
     }
     case PICK: { /* A0 if A1 otherwise A2: only the part chosen runs */
         Value result = fresh(w, kinds, empty(kinds));
+        Answer answer = answered(w->instance, node->at[1]);
+        if (answer == NOT_YET) return result; /* nothing ever gets here */
+        if (answer == YES || answer == NO) {
+            Value part = emit(w, node->at[answer == YES ? 0 : 2], false);
+            add(&w->out, "%s = %s;\n", result.name, owned(w, part, kinds));
+            return result;
+        }
         Value test = emit(w, node->at[1], false);
         add(&w->out, "bool b%s = %s;\n", result.name, truth(test));
         release(w, test);
@@ -324,11 +356,12 @@ static void drop_all(Writer *w) {
     for (size_t n = scope->parameters; n < scope->names.length; n++)
         if (!plain(variable_kinds(w, n))) add(&w->out, "dl_drop(v%zu);\n", n);
 }
-static const char *signature(Instance *instance) {
+static const char *signature(Writer *w, Instance *instance) {
     Text out = {0};
-    add(&out, "static %s f%d(", held(instance->result), instance->number);
-    for (int n = 0; n < instance->word->takes; n++) add(&out, "%s%s v%d", n ? ", " : "", held(instance->given[n]), n);
-    add(&out, "%s)", instance->word->takes ? "" : "void");
+    bool handed = through(w, instance);
+    add(&out, "static %s f%d(%s", held(instance->result), instance->number, handed ? "const dl_site *where" : "");
+    for (int n = 0; n < instance->word->takes; n++) add(&out, "%s%s v%d", n || handed ? ", " : "", held(instance->given[n]), n);
+    add(&out, "%s)", instance->word->takes || handed ? "" : "void");
     return out.at;
 }
 static void define(Writer *w, Instance *instance) {
@@ -337,13 +370,14 @@ static void define(Writer *w, Instance *instance) {
             Statement *s = instance->body->lines.at[i];
             if (node_sets(s->node, n) || sets(&s->block, n)) fail(s->line, "a word cannot set what it was given: A%d", n);
         }
-    w->instance = instance, w->next = 0;
+    w->instance = instance, w->next = 0, w->through = through(w, instance);
     Kinds result = instance->result ? instance->result : NOTHING;
-    add(&w->out, "%s {\n%s result = %s;\n", signature(instance), held(result), empty(result));
+    add(&w->out, "%s {\n%s result = %s;\n", signature(w, instance), held(result), empty(result));
     declare(w);
     block(w, &instance->body->lines, result);
     drop_all(w);
     add(&w->out, "return result;\n}\n");
+    w->through = false;
 }
 
 static void raw(Text *out, List *lines) { /* C as it was written */
@@ -429,7 +463,7 @@ char *translate(Program *program) {
     Text natives = w.out;
     w.out = (Text){0};
     size_t found = w.types->instances.length;
-    for (size_t i = 1; i < found; i++) add(&w.out, "%s;\n", signature(w.types->instances.at[i]));
+    for (size_t i = 1; i < found; i++) add(&w.out, "%s;\n", signature(&w, w.types->instances.at[i]));
     for (size_t i = 1; i < found; i++) define(&w, w.types->instances.at[i]);
     if (w.types->instances.length != found) fail(NULL, "the compiler found a call it had not worked out");
     w.instance = w.types->instances.at[0], w.next = 0;
