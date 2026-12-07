@@ -1,4 +1,4 @@
-use core
+use phrases
 
 say words of 3
 say count of 3

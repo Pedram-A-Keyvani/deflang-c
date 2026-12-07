@@ -368,7 +368,7 @@ static void define(Writer *w, Instance *instance) {
     for (size_t i = 0; i < instance->body->lines.length; i++)
         for (int n = 0; n < instance->word->takes; n++) {
             Statement *s = instance->body->lines.at[i];
-            if (node_sets(s->node, n) || sets(&s->block, n)) fail(s->line, "a word cannot set what it was given: A%d", n);
+            if (node_sets(s->node, n) || sets(&s->block, n)) fail(s->line, "a word cannot set what it was given: %s", instance->word->names[n]);
         }
     w->instance = instance, w->next = 0, w->through = through(w, instance);
     Kinds result = instance->result ? instance->result : NOTHING;
@@ -446,7 +446,7 @@ static void native(Writer *w, Word *word) {
     if (open) {
         Tokens *pattern = word->patterns.at[0];
         Text said = {0}, values = {0};
-        for (int i = 0; i < pattern->length; i++) add(&said, "%s%s", i ? " " : "", pattern->at[i].text);
+        for (int i = 0, n; i < pattern->length; i++) add(&said, "%s%s", i ? " " : "", is_slot(pattern->at[i].text, &n) ? word->names[n] : pattern->at[i].text);
         for (int n = 0; n < word->takes; n++) add(&values, "%sa%d", n ? ", " : "", n);
         add(&w->out, "dl_unfit(where, %s, %d, (dl_value[]){%s});\n", quoted(said.at), word->takes, word->takes ? values.at : "dl_nothing()");
     }

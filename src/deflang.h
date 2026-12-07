@@ -49,6 +49,7 @@ typedef struct {
     const char *values; /* a made word: what was written */
     const char *language; /* the one it was defined in */
     const char *names[8]; /* what the arguments are called: A0, A1, ... or words in capitals */
+    List literal;  /* of char: words in capitals that are part of the phrase, not arguments */
     List versions; /* of Version, for CCODE */
     Answers answers; /* a question the compiler can answer itself, */
     unsigned asks;   /* ASKS_KIND: yes when A0 is one of these kinds */

@@ -1,4 +1,5 @@
-use core
+use number-words
+use compiler
 self["units"] is a new table
 def A0 (A1 as written) in metres
     A0 * self["units"][A1]

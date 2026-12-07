@@ -1,4 +1,4 @@
-use core
+use phrases
 use bmi
 
 say "Your weight in kg and your height in m or cm:"

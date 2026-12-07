@@ -1,4 +1,4 @@
-use core
+use comparison
 
 say 3 > 2
 say 3 < 2

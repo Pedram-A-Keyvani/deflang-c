@@ -32,10 +32,15 @@ static bool starts(const char *text, const char *word, const char **rest) {
 }
 #define LONGEST_PHRASE 64
 static bool is_argument(Token token) {
-    if (token.kind != WORD || token.text[0] < 'A' || token.text[0] > 'Z') return false;
+    if ((token.kind != WORD && token.kind != STRING) || token.text[0] < 'A' || token.text[0] > 'Z') return false;
     for (const char *c = token.text; *c; c++)
         if (!(*c == '_' || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9'))) return false;
     return true;
+}
+static bool is_literal(const Word *word, const char *text) {
+    for (size_t i = 0; i < word->literal.length; i++)
+        if (!strcmp(word->literal.at[i], text)) return true;
+    return false;
 }
 static void add_pattern(Word *word, Line *line, const char *text) {
     Tokens *pattern = take(sizeof *pattern);
@@ -55,12 +60,11 @@ static void add_pattern(Word *word, Line *line, const char *text) {
     /* Arguments are written in capitals. Where all are A0, A1, ..., the number says which is
      * which; with other names, they count from the left. */
     bool named = false;
-    for (int i = 0; i < pattern->length; i++) named |= is_argument(pattern->at[i]) && !is_slot(pattern->at[i].text, NULL);
+    for (int i = 0; i < pattern->length; i++) named |= is_argument(pattern->at[i]) && !is_slot(pattern->at[i].text, NULL) && !is_literal(word, pattern->at[i].text);
     for (int i = 0; i < pattern->length; i++) {
         Token *token = &pattern->at[i];
         int n = 0;
-        if (token->kind == STRING && is_slot(token->text, &n)) { word->names[n] = token->text; continue; } /* "A0": a written text */
-        if (!is_argument(*token)) continue;
+        if (!is_argument(*token) || is_literal(word, token->text)) continue;
         if (!named) is_slot(token->text, &n), word->names[n] = token->text;
         else {
             while (n < 8 && word->names[n] && strcmp(word->names[n], token->text)) n++;
@@ -83,7 +87,7 @@ static void add_pattern(Word *word, Line *line, const char *text) {
     }
     if (!fixed) fail(line, "a phrase needs a word of its own");
     for (int n = 0; n < word->takes; n++)
-        if (!seen[n]) fail(line, "A%d is missing from the phrase", n);
+        if (!seen[n]) fail(line, "%s is missing from the phrase", word->names[n] ? word->names[n] : form("A%d", n));
     push(&word->patterns, pattern);
 }
 
@@ -248,6 +252,27 @@ static void use(Loading *loading, Line *line, const char *name) {
     fail(line, "there is no library %s", name);
 }
 
+static bool mentioned(const List *lines, const char *name) {
+    size_t length = strlen(name);
+    for (size_t i = 0; i < lines->length; i++) {
+        const Line *line = lines->at[i];
+        for (const char *at = line->text; (at = strstr(at, name)); at += length) {
+            bool starts_here = at == line->text || !is_name_char(at[-1]);
+            if (starts_here && !is_name_char(at[length])) return true;
+        }
+        if (mentioned(&line->below, name)) return true;
+    }
+    return false;
+}
+/* A word in capitals is an argument; one the body never uses is more likely an abbreviation. */
+static void all_used(const Word *word) {
+    for (int n = 0, number; n < word->takes; n++) {
+        const char *name = word->names[n];
+        if (is_slot(name, &number) || word->written & 1u << n || mentioned(&word->line->below, name)) continue;
+        fail(word->line, "%s is an argument, but the body never uses it. If it is part of the phrase, write [literal %s]", name, name);
+    }
+}
+
 static List spliced(List lines, size_t at, List with) {
     List out = {0};
     for (size_t i = 0; i < at; i++) push(&out, lines.at[i]);
@@ -383,6 +408,12 @@ static void take_back(Loading *loading, const Line *where, Word *definition) {
     sort_words(program);
 }
 static void run_self(Loading *loading, const Line *where, List lines, Word *definition) {
+    bool can = false;
+    for (size_t i = 0; i < loading->program->words.length; i++) {
+        Word *word = loading->program->words.at[i];
+        can |= !strcmp(phrase_of(word, word->patterns.at[0]), "tell the compiler STATE");
+    }
+    if (!can) fail(where, "to speak of self, write `use compiler` before this");
     push(&lines, line_of(where, "tell the compiler self"));
     const char *said = compile_time(loading->program, where, lines, form("%s%s", state_of(loading, definition), loading->program->data));
     fputs(said, stderr); /* what the lines said, while compiling */
@@ -449,6 +480,7 @@ static void load_file(Loading *loading, const char *path, bool is_program) {
             for (size_t m = 0; m < modifiers.length; m++) run(loading, ((Entry *)modifiers.at[m])->define, &hook);
             if (flags) {
                 bool replaced_line = false;
+                Text done = {0};
                 for (const char *at = flags; *at && !replaced_line;) {
                     const char *end = at;
                     for (int depth = 0; *end && (depth || *end != ','); end++) depth += *end == '[' ? 1 : *end == ']' ? -1 : 0;
@@ -462,7 +494,10 @@ static void load_file(Loading *loading, const char *path, bool is_program) {
                     /* the line without this flag, which a flag may repeat or change */
                     Line *without = take(sizeof *without);
                     *without = *line;
-                    without->text = *at ? form("%.*s[%s] %s", (int)(opened - line->text), line->text, at, rest) : form("%.*s %s", (int)(opened - line->text), line->text, rest);
+                    Text others = {0};
+                    add(&others, "%s%s%s", done.length ? done.at : "", done.length && *at ? ", " : "", at);
+                    without->text = *others.at ? form("%.*s[%s] %s", (int)(opened - line->text), line->text, others.at, rest) : form("%.*s %s", (int)(opened - line->text), line->text, rest);
+                    add(&done, "%s%s", done.length ? ", " : "", one);
                     hook.line = without;
                     run(loading, flag->define, &hook);
                     hook.line = line;
@@ -489,7 +524,7 @@ static void load_file(Loading *loading, const char *path, bool is_program) {
         if (!body && line->below.length) fail(line, "a word of the kernel has no body");
         open = NULL;
         hook.word = word, hook.line = line;
-        if (body) run(loading, language->body, &hook);
+        if (body) all_used(word), run(loading, language->body, &hook);
         word->number = program->words.length;
         push(&program->words, word);
         /* the words are kept loosest first: a looser one goes before those tighter than it */

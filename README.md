@@ -19,18 +19,18 @@ It needs `make` and `gcc`, and the `deflang-lib` folder beside this one.
 A program is a file of lines. `use` brings in a library.
 
 ```
-use core
+use phrases
 
-def fibonacci A0
-    lower is A0 - 1
-    lowest is A0 - 2
-    A0 if A0 < 2 otherwise fibonacci lower + fibonacci lowest
+def fibonacci NUMBER
+    lower is NUMBER - 1
+    lowest is NUMBER - 2
+    NUMBER if NUMBER < 2 otherwise fibonacci lower + fibonacci lowest
 
 give size
 say fibonacci size
 ```
 
-- **A word** is a phrase with a body. `A0`, `A1`, ... stand for what it is given.
+- **A word** is a phrase with a body. Words in capitals, like `NUMBER`, stand for what it is given.
 - **A body's value** is that of its last line that has one.
 - **A name** exists in the body that sets it. A word cannot set what it was given.
 - **Lists and tables** are copied when a name or another list or table keeps them.
@@ -42,18 +42,18 @@ say fibonacci size
 In def-lang:
 
 ```
-def A0 squared
-    A0 * A0
+def NUMBER squared
+    NUMBER * NUMBER
 ```
 
 Or in C, one version for each kind of value it takes. The first that fits runs.
 
 ```
-machine A0 > A1
+machine A > B
     given int, int, gives bool
-        return A0 > A1;
+        return A > B;
     given value, value, gives bool
-        return dl_compare(A0, A1, where) > 0;
+        return dl_compare(A, B, where) > 0;
 ```
 
 | After `given` and `gives` | In C |
@@ -71,18 +71,19 @@ for `dl_error(where, ...)`. A `cshared` block holds C that words share.
 
 ### Which word reads a line
 
-A word defined earlier is looser: a line is split by it first. So `use` order in
-`core.def` in `deflang-lib` is the order of precedence. `beside` puts a word on the same level as
+A word defined earlier is looser: a line is split by it first. So a library file `use`s the files
+whose words must be looser than its own, and the order of precedence is the same whatever a program
+asks for. There is no file that loads everything: a program names what it needs. `beside` puts a word on the same level as
 the one before it, where words group from the left:
 
 ```
-machine A0 + A1
+machine A + B
     ...
-beside machine A0 - A1
+beside machine A - B
     ...
 ```
 
-`naming` before `machine` makes A0 the name of a variable: the word gets the name as a
+`naming` before `machine` makes the first argument the name of a variable: the word gets the name as a
 text, and the name gets what the word gives. `give` is written that way.
 
 Phrases written one under another, with no body between, share the next body.
@@ -98,7 +99,7 @@ a number or a truth, it becomes a plain C one.
 
 The kernel reads `use` and four words that declare an entry: `language`, `modifier`, `statement`
 and `flag`. Everything else on a line (`def`, `machine`, `beside`, `naming`, `cshared`, `[for ... in]`,
-`kernel set`) is declared in a library, `entries.def` in `deflang-lib`, and what it does is the
+`kernel set`) is declared in `deflang-lib` (`languages.def`, `modifiers.def`, `statements.def`, `flags.def`), and what it does is the
 **C of its hooks**: ordinary C that the kernel runs while it reads the library, and that can read
 and change anything the kernel keeps about the word or line. A library, or a program, declares its
 own the same way:
@@ -116,7 +117,7 @@ statement shout
 
 | Under an entry | Meaning |
 |---|---|
-| `words PATTERN` | how a statement or flag is written; `A0`, `A1`, ... take the words in their places, the last takes the rest |
+| `words PATTERN` | how a statement or flag is written; `A0`, `A1`, ... take the words in their places, each up to the next word of the pattern |
 | `on define in c` | a language, modifier or flag: runs when a word is made, before its phrase is read |
 | `on body in c` | a language: runs when the lines below a word are known (`machine` reads its `given` lines here) |
 | `on line in c` | a statement: runs when its line is read |
@@ -137,10 +138,10 @@ A C word that only asks something can say so with an `answers` line, and the com
 when it knows the kinds, leaving only the chosen part of `X if QUESTION otherwise Y` in the app:
 
 ```
-machine A0 is a number
+machine VALUE is a number
     answers int or float
     given value, gives bool
-        return A0.tag == DL_INT || A0.tag == DL_FLOAT;
+        return VALUE.tag == DL_INT || VALUE.tag == DL_FLOAT;
 ```
 
 `answers and`, `answers or` and `answers not` are for words that join or turn such questions. A
@@ -154,8 +155,8 @@ otherwise: `beside` puts a word on the level of the one before it (read from the
 below it, and `tighter` is what a word is anyway, said aloud:
 
 ```
-tighter def A0 times A1     // 1 plus 2 times 3  is  1 plus (2 times 3)
-looser def A0 then A1       // looser than times, and still tighter than plus
+tighter def A times B     // 1 plus 2 times 3  is  1 plus (2 times 3)
+looser def A then B       // looser than times, and still tighter than plus
 ```
 
 ### Arguments and flags
@@ -163,16 +164,21 @@ looser def A0 then A1       // looser than times, and still tighter than plus
 Arguments are words in capitals (`PERCENT percent of WHOLE`). Flags go in brackets after the
 language: `machine[for SIGN in [>=, >, <=, <]] A SIGN B` makes the four orders from one body.
 
+An abbreviation is in capitals too, so say that it is part of the phrase:
+`def[literal HTML] VALUE as HTML`. An argument that the body never uses is reported as an error.
+
 ### `self`: def-lang that runs while compiling
 
 `self` is the language, as a table, while compiling. A line that starts `self[` runs then:
+
+A program or library that speaks of `self` writes `use compiler` first.
 
 | In `self` | What it is | Changing it |
 |---|---|---|
 | `["words"][PHRASE]` | every word: `level`, `naming`, `leftward`, `blocks`, `language` | changes the first four |
 | `["modifiers"]`, `["languages"]`, `["statements"]`, `["flags"]` | the entries, by name | a new name set to an existing one is another name for it |
 | `["last word"]` | the word defined last | no effect |
-| `["definition"]` | in a modifier, the word being made (A0) | changes it |
+| `["definition"]` | in a modifier, the word being made (its argument) | changes it |
 | anything else | yours: any key | kept from one run to the next |
 
 The program's own lines are read after every definition, so a change to a word reaches lines
@@ -183,19 +189,19 @@ while compiling, so the app holds only the value:
 self["units"] is a new table
 self["units"]["km"] is 1000
 
-def A0 (A1 as written) in metres
-    A0 * self["units"][A1]
+def AMOUNT (UNIT as written) in metres
+    AMOUNT * self["units"][UNIT]
 
 say 5 km in metres          // the app multiplies by 1000
 ```
 
-A def-lang word of the form `NAME (A0 as written)` that speaks of `self` is also a modifier: in
-front of a definition it runs while compiling, with A0 the table of what is being made (`level`,
+A def-lang word of the form `NAME (DEFINITION as written)` that speaks of `self` is also a modifier: in
+front of a definition it runs while compiling, with DEFINITION the table of what is being made (`level`,
 `naming`), and `self["last word"]["level"]` the level of the word before:
 
 ```
-def alongside (A0 as written)
-    A0["level"] is self["last word"]["level"]
+def alongside (DEFINITION as written)
+    DEFINITION["level"] is self["last word"]["level"]
 ```
 
 Brackets read and set tables while the app runs too: `prices["tea"] is 3`. What runs while

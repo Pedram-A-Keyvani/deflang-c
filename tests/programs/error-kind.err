@@ -1,2 +1,2 @@
-error-kind.def, line 4: `count of A0` does not take a whole number
+error-kind.def, line 4: `count of ITEMS` does not take a whole number
     say count of 3

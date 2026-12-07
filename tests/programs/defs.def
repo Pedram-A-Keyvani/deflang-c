@@ -1,4 +1,4 @@
-use core
+use phrases
 
 def shout A0
     say A0 "!"

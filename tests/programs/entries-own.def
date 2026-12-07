@@ -1,4 +1,4 @@
-use core
+use phrases
 
 // a program declares its own words for the pieces of a definition
 language describe

@@ -1,4 +1,4 @@
-use core
+use phrases
 
 def build list to A0
     items is []

@@ -1,0 +1,4 @@
+use console
+
+def VALUE as HTML
+    "<p>" VALUE

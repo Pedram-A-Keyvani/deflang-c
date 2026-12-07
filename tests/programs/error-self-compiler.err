@@ -1,0 +1,2 @@
+error-self-compiler.def, line 3: to speak of self, write `use compiler` before this
+    self["units"] is a new table

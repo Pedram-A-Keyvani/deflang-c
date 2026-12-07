@@ -1,4 +1,4 @@
-use core
+use comparison
 
 def verdict for A0
     is A0 < 18.5?

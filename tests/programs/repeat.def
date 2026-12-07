@@ -1,4 +1,4 @@
-use core
+use phrases
 
 def counting A0
     n is 0

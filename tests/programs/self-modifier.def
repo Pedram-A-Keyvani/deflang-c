@@ -1,4 +1,5 @@
-use core
+use console
+use compiler
 
 // a modifier written in def-lang: it changes what is being made, while compiling
 def alongside (A0 as written)

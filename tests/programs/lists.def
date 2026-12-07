@@ -1,4 +1,4 @@
-use core
+use phrases
 
 items is [3, 9, 2]
 add 10 to items

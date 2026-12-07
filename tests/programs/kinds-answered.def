@@ -1,4 +1,4 @@
-use core
+use formats
 
 // the questions are answered while compiling when the kinds are known
 def double A0

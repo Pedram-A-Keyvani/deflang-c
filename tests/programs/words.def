@@ -1,4 +1,4 @@
-use core
+use phrases
 
 def measure A0
     letters is 0

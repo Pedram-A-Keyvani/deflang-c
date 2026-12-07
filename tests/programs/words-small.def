@@ -1,4 +1,4 @@
-use core
+use number-words
 
 say 8000 is a whole number
 say 0.5 is a whole number

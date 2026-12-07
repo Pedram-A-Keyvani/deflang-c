@@ -1,4 +1,4 @@
-use core
+use phrases
 
 say largest of [3, 11, -2, 11, 4]
 say largest of [-7]

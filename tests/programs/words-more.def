@@ -1,4 +1,4 @@
-use core
+use time
 
 nums is [3, 9, 2]
 say first of nums

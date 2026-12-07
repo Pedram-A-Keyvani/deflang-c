@@ -1,4 +1,4 @@
-use core
+use comparison
 
 def sign of A0
     "less" if A0 < 0 otherwise "more" if A0 > 0 otherwise "none"

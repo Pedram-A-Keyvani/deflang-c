@@ -1,4 +1,4 @@
-use core
+use phrases
 
 t is a new table
 put 1 in t at "a"

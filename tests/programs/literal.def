@@ -1,0 +1,15 @@
+use comparison
+
+def[literal HTML] VALUE as paragraph HTML
+    "<p>" VALUE "</p>"
+
+def[literal JSON URL] JSON from URL VALUE
+    "read " VALUE
+
+def[literal ID, for SIGN in [>, <]] ID SIGN of NUMBER
+    NUMBER SIGN 1
+
+say "hi" as paragraph HTML
+say JSON from URL "x"
+say ID > of 5
+say ID < of 5

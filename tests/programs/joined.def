@@ -1,4 +1,4 @@
-use core
+use phrases
 
 n is 4
 say "n is " n

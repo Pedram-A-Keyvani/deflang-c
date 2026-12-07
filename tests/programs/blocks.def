@@ -1,4 +1,4 @@
-use core
+use phrases
 
 total is 0
 for each n in numbers from 1 to 4
