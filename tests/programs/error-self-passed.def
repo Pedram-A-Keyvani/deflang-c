@@ -1,6 +1,6 @@
 // trip passes on its mile, not the km it borrowed.
 use views/trip
-use compiler
+use kernel as self
 use console
 use forms
 use tables

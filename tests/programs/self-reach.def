@@ -1,6 +1,6 @@
 // A file adds to a library it uses, and replaces what it set, for its own lines.
 use views/units
-use compiler
+use kernel as self
 use console
 use forms
 use tables

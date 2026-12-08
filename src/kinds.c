@@ -206,14 +206,14 @@ static Kinds statements(Types *types, Instance *instance, List *lines, Kinds res
     return result;
 }
 
-static bool speaks_of_self(const List *lines) {
+static bool speaks_of_the_kernel(const List *lines, const char *name) {
     for (size_t i = 0; i < lines->length; i++) {
         const Line *line = lines->at[i];
-        if (strstr(line->text, "self[") || speaks_of_self(&line->below)) return true;
+        if (reaching(line->text, name) || speaks_of_the_kernel(&line->below, name)) return true;
     }
     return false;
 }
-bool is_template(const Word *word) { return word->written && speaks_of_self(&word->line->below); }
+bool is_template(const Word *word) { return word->written && speaks_of_the_kernel(&word->line->below, word->line->source->kernel); }
 
 Types *work_out(Program *program) {
     Types *types = take(sizeof *types);

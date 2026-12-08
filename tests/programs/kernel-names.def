@@ -1,0 +1,11 @@
+// Each file names the kernel as it likes; a library keeps working under its own name.
+use views/named
+use kernel
+use console
+use forms
+use tables
+
+kernel["units"]["mile"] is 1609
+
+say 1 mile in metres
+say 1 km in metres

@@ -1,0 +1,17 @@
+// Without `use kernel`, a library word still works, and the names are free.
+use views/named
+use console
+use forms
+use tables
+use languages
+use joined
+
+self is 1
+kernel is a new table
+kernel["a"] is 2
+
+alongside def ONE and TWO
+    ONE " " TWO
+
+say 3 km in metres
+say self and kernel["a"]

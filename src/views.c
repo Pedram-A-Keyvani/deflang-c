@@ -115,7 +115,7 @@ const char *self_view(const Line *where, const List *lines, const Source *file, 
     Datum *view = viewed(file, under);
     for (size_t i = 0; i < lines->length; i++) {
         const Line *line = lines->at[i];
-        settled(where, view, "self", line->text);
+        if (line->source->kernel) settled(where, view, line->source->kernel, line->text);
     }
     return records_of(view);
 }

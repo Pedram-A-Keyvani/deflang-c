@@ -1,0 +1,14 @@
+use languages
+use kernel as language
+use forms
+use tables
+use math
+
+language["units"] is a new table
+language["units"]["km"] is 1000
+
+def AMOUNT (UNIT as written) in metres
+    AMOUNT * language["units"][UNIT]
+
+def alongside (DEFINITION as written)
+    DEFINITION["level"] is language["last word"]["level"]

@@ -1,7 +1,7 @@
 // Changing it in this file chooses.
 use views/tight
 use views/tighter
-use compiler
+use kernel as self
 use forms
 use tables
 use math

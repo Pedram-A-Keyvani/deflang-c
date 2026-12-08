@@ -40,7 +40,8 @@ static void write_file(const char *path, const char *text) {
 
 const char *compile_time(Program *program, const Line *where, List lines, const char *state) {
     List all = {0};
-    push(&all, line_of(where, "self is the language as it is"));
+    const char *name = ((Line *)lines.at[0])->source->kernel;
+    push(&all, line_of(where, form("%s is the language as it is", name)));
     for (size_t i = 0; i < lines.length; i++) push(&all, lines.at[i]);
     /* every run while compiling is a copy of the compiler: never let them nest without end */
     static int deep; /* a copy inherits it */

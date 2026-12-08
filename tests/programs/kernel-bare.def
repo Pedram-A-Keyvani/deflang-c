@@ -1,0 +1,13 @@
+// `use kernel` alone calls it kernel.
+use kernel
+use console
+use forms
+use tables
+use languages
+
+kernel["rate"] is 5
+
+def current (NAME as written)
+    kernel[NAME]
+
+say current rate

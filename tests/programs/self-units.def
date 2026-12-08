@@ -4,7 +4,7 @@ use console
 use tables
 use math
 use formats
-use compiler
+use kernel as self
 
 // a section of self that the compiler knows nothing about
 self["units"] is a new table

@@ -187,11 +187,14 @@ language: `machine[for SIGN in [>=, >, <=, <]] A SIGN B` makes the four orders f
 An abbreviation is in capitals too, so say that it is part of the phrase:
 `def[literal HTML] VALUE as HTML`. An argument that the body never uses is reported as an error.
 
-### `self`: def-lang that runs while compiling
+### The kernel: def-lang that runs while compiling
 
-`self` is the language, as a table, while compiling. A line that starts `self[` runs then:
+A file that asks for the kernel gets the language as a table while compiling, under the name it
+chooses: `use kernel` calls it `kernel`, `use kernel as self` calls it `self`, as the examples here
+do. A line that starts with that name and `[` runs then:
 
-A program or library that speaks of `self` writes `use compiler` first.
+There is no name without `use kernel`, and each file's name is its own: a library keeps working
+under its name, and does not hand it to the files that use it.
 
 **Your own keys reach one step, like words.** A file sees what it wrote, and what the files it
 `use`s wrote themselves, not what those borrowed. A word that runs while compiling also sees the

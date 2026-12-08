@@ -1,6 +1,6 @@
 // The library keeps its own values in its own lines.
 use views/units
-use compiler
+use kernel as self
 use console
 use forms
 use tables

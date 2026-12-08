@@ -1,7 +1,7 @@
 // Setting it in this file chooses.
 use views/rate5
 use views/rate9
-use compiler
+use kernel as self
 use console
 use forms
 use tables

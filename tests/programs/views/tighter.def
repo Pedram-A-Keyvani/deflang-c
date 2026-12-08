@@ -1,4 +1,4 @@
-use compiler
+use kernel as self
 use forms
 use tables
 use math

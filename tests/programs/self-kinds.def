@@ -6,7 +6,7 @@ use logic
 use tables
 use math
 use formats
-use compiler
+use kernel as self
 
 self["r"] is a new table
 self["r"]["many"] is 1000

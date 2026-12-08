@@ -271,10 +271,26 @@ static void set_source(List *lines, Source *source) {
 }
 
 static Source *load_file(Loading *loading, const char *path, bool is_program);
+const char *reaching(const char *text, const char *name) {
+    size_t length = name ? strlen(name) : 0;
+    for (const char *at = text; name && (at = strstr(at, name)); at += length)
+        if (at[length] == '[' && (at == text || !is_name_char(at[-1]))) return at;
+    return NULL;
+}
 static void use(Loading *loading, Line *line, const char *name) {
     const char *slash = strrchr(line->file, '/');
     const char *here = slash ? copy(line->file, slash - line->file) : ".";
     const char *places[] = {here, loading->libraries};
+    /* `use kernel`, `use kernel as NAME`: the file reaches the kernel by that name */
+    const char *called;
+    bool bare = !strcmp(name, "kernel");
+    if (bare || (starts(name, "kernel", &called) && starts(called, "as", &called))) {
+        const char *as = bare ? "kernel" : called;
+        for (const char *c = as; *c; c++)
+            if (!is_name_char(*c)) fail(line, "write `use kernel` or `use kernel as NAME`, with one word for NAME");
+        line->source->kernel = as;
+        places[0] = loading->libraries, name = "kernel";
+    }
     for (int i = 0; i < 2; i++) {
         const char *path = form("%s/%s.def", places[i], name);
         if (strcmp(path, line->file) && !access(path, R_OK)) {
@@ -456,16 +472,10 @@ static void take_back(Loading *loading, const Line *where, const char *given, Wo
     sort_words(program);
 }
 static void run_self(Loading *loading, const Line *where, List lines, Word *definition) {
-    bool can = false;
-    for (size_t i = 0; i < loading->program->words.length; i++) {
-        Word *word = loading->program->words.at[i];
-        can |= !strcmp(phrase_of(word, word->patterns.at[0]), "tell the compiler STATE") && sees(where, word);
-    }
-    if (!can) fail(where, "to speak of self, write `use compiler` before this");
     /* a modifier's lines are its own file's, run for the file it is written in */
     const Source *home = lines.length ? ((Line *)lines.at[0])->source : NULL;
     const char *given = self_view(where, &lines, where->source, home);
-    push(&lines, line_of(where, "tell the compiler self"));
+    push(&lines, line_of(where, form("tell the compiler %s", home->kernel)));
     const char *said = compile_time(loading->program, where, lines, form("%s%s", state_of(loading, where->source, definition), given));
     fputs(said, stderr); /* what the lines said, while compiling */
     take_back(loading, where, given, definition);
@@ -487,7 +497,7 @@ static Source *load_file(Loading *loading, const char *path, bool is_program) {
     for (size_t i = 0; i < lines.length; i++) {
         Line *line = lines.at[i];
         const char *text = line->text, *rest;
-        if (!strncmp(text, "self[", 5)) { push(&waiting, line); continue; }
+        if (reaching(text, line->source->kernel) == text) { push(&waiting, line); continue; }
         if (waiting.length) run_self(loading, waiting.at[0], waiting, NULL), waiting = (List){0};
         if (declared(loading, line)) { if (open) fail(open->line, "this word has no body"); continue; }
         List modifiers = {0}, in_words = {0};
@@ -526,6 +536,7 @@ static Source *load_file(Loading *loading, const char *path, bool is_program) {
                 if (hook.replace.length) { lines = spliced(lines, i, hook.replace), i--; }
             } else if (starts(text, "use", &rest)) use(loading, line, rest);
             else if (is_program) push(&program->main, line);
+            else if (!strncmp(text, "self[", 5) || !strncmp(text, "kernel[", 7)) fail(line, "to reach the kernel, write `use kernel as NAME` first");
             else fail(line, "a library holds words only");
             continue;
         }
@@ -589,7 +600,8 @@ static Source *load_file(Loading *loading, const char *path, bool is_program) {
             for (size_t m = 0; m < in_words.length; m++) {
                 Word *modifier = in_words.at[m];
                 List body = {0};
-                for (size_t k = 0; k < modifier->line->below.length; k++) push(&body, hook_substitute(modifier->line->below.at[k], 0, modifier->names[0], "self[\"definition\"]"));
+                const char *table = form("%s[\"definition\"]", modifier->line->source->kernel);
+                for (size_t k = 0; k < modifier->line->below.length; k++) push(&body, hook_substitute(modifier->line->below.at[k], 0, modifier->names[0], table));
                 run_self(loading, line, body, word);
             }
             if (word->level > program->highest) program->highest = word->level;

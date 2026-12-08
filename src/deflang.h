@@ -30,7 +30,8 @@ struct Line {
 typedef struct Source {
     const char *path;
     List uses;         /* of Source */
-    const char *wrote; /* what its own lines put in `self`, as records */
+    const char *kernel; /* what its lines call the kernel, after `use kernel`, or NULL */
+    const char *wrote; /* what its own lines put in the kernel's tables, as records */
     List changes;      /* of Change: what its own lines changed about words */
     List order;        /* of Seen: the words as its lines have them, when changes reach it */
     long built;        /* the version of the words `order` was made from */
@@ -107,6 +108,8 @@ void *plugin_open(const char *source);  /* hooks.c: compile (or find compiled) a
 void *plugin_function(void *plugin, const char *name);
 const char *kernel_home(void);          /* main.c: the folder with src/ and runtime/ */
 bool is_slot(const char *text, int *number);
+/* where the text reaches into the kernel, `NAME[`, for the name its file uses; or NULL */
+const char *reaching(const char *text, const char *name);
 bool sees(const Line *line, const Word *word); /* whether the word reads the line */
 
 /* views.c: `self` as a file has it, over `under`'s (the file of a word the lines come from) */

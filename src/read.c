@@ -85,11 +85,12 @@ static Node *put_under(Reading *r, int to) {
     return put && call->at[0] && call->at[1] && call->at[2] ? call : NULL;
 }
 
-/* `self[...]` in a made word is looked up now, and written into it */
+/* `NAME[...]`, where NAME is the kernel, is looked up now, and written into it */
 static const char *looked_up(Reading *r, const Word *word, Node **arguments, const char *text) {
     const char *found;
-    while ((found = strstr(text, "self["))) {
-        const char *end = found + 4;
+    const char *name = word->line->source->kernel;
+    while ((found = reaching(text, name))) {
+        const char *end = found + strlen(name);
         while (*end == '[') {
             int depth = 0;
             do { if (!*end) fail(word->line, "a `[` without its `]`"); depth += *end == '[' ? 1 : *end == ']' ? -1 : 0; end++; } while (depth);
@@ -101,7 +102,9 @@ static const char *looked_up(Reading *r, const Word *word, Node **arguments, con
         for (int n = 0; n < word->takes; n++)
             if (word->written & 1u << n) asked = hook_substitute(asked, 0, word->names[n], form("\"%s\"", arguments[n]->text));
         List lines = {0};
-        push(&lines, line_of(r->line, form("say (%s) as json", asked->text))); /* a number stays a number, a text is quoted */
+        Line *say = line_of(r->line, form("say (%s) as json", asked->text)); /* a number stays a number, a text is quoted */
+        say->source = word->line->source; /* its name for the kernel is the one written here */
+        push(&lines, say);
         List reads = {0};
         push(&reads, asked);
         const char *view = self_view(r->line, &reads, r->line->source, word->line->source);
@@ -378,6 +381,10 @@ static List statements(Program *program, List *lines, Scope *scope) {
             wanted(program, scope, line, &needed);
             if (!needed.length) wanted(load_all(program->libraries), scope, line, &needed);
             if (needed.length) fail(line, "cannot read this line without %s", needed.at);
+            bool meant = reaching(line->text, "self") || reaching(line->text, "kernel");
+            for (size_t u = 0; u < line->source->uses.length; u++) meant |= reaching(line->text, ((Source *)line->source->uses.at[u])->kernel) != NULL;
+            if (!line->source->kernel && meant)
+                fail(line, "to reach the kernel, write `use kernel as NAME` first");
         }
         int to = r.tokens.length - statement->question;
         if (!statement->node && !statement->question && line->below.length && expression(&r, 0, to)) fail(line, "only a loop or a question has lines under it");

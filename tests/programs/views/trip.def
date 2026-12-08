@@ -1,5 +1,5 @@
 use units
-use compiler
+use kernel as self
 use forms
 use tables
 
