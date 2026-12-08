@@ -1,4 +1,9 @@
+use forms
 use console
+use joined
+use tables
+use math
+use formats
 use compiler
 
 def A0 plus A1

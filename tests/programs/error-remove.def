@@ -1,4 +1,5 @@
-use phrases
+use forms
+use lists
 
 items is ["a"]
 remove "b" from items

@@ -1,4 +1,4 @@
-use console
+use forms
 
 def f A0
     A0 is 2

@@ -1,4 +1,8 @@
-use phrases
+use forms
+use console
+use joined
+use tables
+use lists
 
 t is a new table
 put 1 in t at "a"

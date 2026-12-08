@@ -1,4 +1,7 @@
-use phrases
+use forms
+use console
+use joined
+use math
 
 n is 4
 say "n is " n

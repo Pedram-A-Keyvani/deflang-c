@@ -1,3 +1,5 @@
+use console
+use logic
 use comparison
 
 say 3 > 2

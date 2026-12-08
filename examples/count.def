@@ -1,4 +1,9 @@
-use phrases
+use forms
+use console
+use tables
+use math
+use text
+use lists
 
 def seen A0 in A1
     old is A1 at A0

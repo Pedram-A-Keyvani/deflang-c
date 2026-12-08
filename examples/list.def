@@ -1,4 +1,7 @@
-use phrases
+use forms
+use console
+use math
+use lists
 
 def build list to A0
     items is []

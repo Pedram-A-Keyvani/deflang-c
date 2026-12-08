@@ -1,4 +1,7 @@
-use phrases
+use forms
+use console
+use math
+use text
 
 total is 0
 for each n in numbers from 1 to 4

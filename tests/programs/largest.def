@@ -1,4 +1,6 @@
-use phrases
+use console
+use math
+use lists
 
 say largest of [3, 11, -2, 11, 4]
 say largest of [-7]

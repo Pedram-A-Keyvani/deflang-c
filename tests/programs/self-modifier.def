@@ -1,4 +1,7 @@
+use forms
 use console
+use tables
+use math
 use compiler
 
 // a modifier written in def-lang: it changes what is being made, while compiling

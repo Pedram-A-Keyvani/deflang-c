@@ -1,4 +1,7 @@
-use phrases
+use forms
+use console
+use comparison
+use math
 
 def fibonacci A0
     lower is A0 - 1

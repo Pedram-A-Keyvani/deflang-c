@@ -1,4 +1,8 @@
+use forms
 use console
+use tables
+use math
+use formats
 use compiler
 
 // a section of self that the compiler knows nothing about

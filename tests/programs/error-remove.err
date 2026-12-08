@@ -1,2 +1,2 @@
-error-remove.def, line 4: b is not in the list
+error-remove.def, line 5: b is not in the list
     remove "b" from items

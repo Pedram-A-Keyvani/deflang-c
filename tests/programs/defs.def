@@ -1,4 +1,8 @@
-use phrases
+use forms
+use console
+use joined
+use comparison
+use math
 
 def shout A0
     say A0 "!"

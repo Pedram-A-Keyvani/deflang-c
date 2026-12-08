@@ -1,4 +1,7 @@
-use number-words
+use forms
+use console
+use tables
+use formats
 use compiler
 self["units"] is a new table
 def A0 (A1 as written) in metres

@@ -1,3 +1,5 @@
+use console
+use joined
 use comparison
 
 def[literal HTML] VALUE as paragraph HTML

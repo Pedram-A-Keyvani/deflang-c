@@ -1,3 +1,11 @@
+use forms
+use console
+use logic
+use comparison
+use phrases
+use text
+use lists
+use random
 use time
 
 nums is [3, 9, 2]

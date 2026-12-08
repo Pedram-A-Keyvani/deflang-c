@@ -199,6 +199,7 @@ static Node *phrase(Reading *r, int from, int to, bool block) {
     for (size_t i = 0; i < words->length;) {
         int level = ((Word *)words->at[i])->level, best = -1;
         Node *chosen = NULL;
+        Word *winner = NULL, *rival = NULL; /* another file's word that fits just as well */
         for (; i < words->length && ((Word *)words->at[i])->level == level; i++) {
             Word *word = words->at[i];
             if (block && !word->blocks) continue;
@@ -208,7 +209,12 @@ static Node *phrase(Reading *r, int from, int to, bool block) {
                 if (pattern.length <= 0) continue;
                 Node *arguments[8] = {0};
                 int split = -1;
-                if (!match(r, word, &pattern, 0, from, to, arguments, &split) || split <= best) continue;
+                if (!match(r, word, &pattern, 0, from, to, arguments, &split) || split < best) continue;
+                if (split == best) {
+                    if (winner && strcmp(word->line->file, winner->line->file)) rival = word;
+                    continue;
+                }
+                winner = word, rival = NULL;
                 What what = word->does == SET ? ASSIGN : word->does == CHOOSE ? PICK : word->does == EACH ? LOOP : word->does == REPEAT ? TIMES : word->does == WHILE ? WHILE_LOOP : CALL;
                 chosen = node(what, NULL, word->takes);
                 chosen->word = word->written ? made_for(r, word, arguments) : word;
@@ -216,6 +222,7 @@ static Node *phrase(Reading *r, int from, int to, bool block) {
                 best = split;
             }
         }
+        if (rival) fail(r->line, "two words read this equally well: %s:%d and %s:%d", winner->line->file, winner->line->number, rival->line->file, rival->line->number);
         if (chosen) return chosen;
     }
     return NULL;

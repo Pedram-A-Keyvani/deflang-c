@@ -1,0 +1,2 @@
+error-tie.def, line 5: two words read this equally well: ./ties/one.def:3 and ./ties/two.def:3
+    say 1 shouted

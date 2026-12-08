@@ -1,4 +1,7 @@
-use phrases
+use forms
+use console
+use comparison
+use math
 
 def walk to A0
     total is 0

@@ -1,3 +1,10 @@
+use forms
+use console
+use comparison
+use tables
+use math
+use kinds
+use formats
 use number-words
 
 say 8000 is a whole number

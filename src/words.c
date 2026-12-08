@@ -474,6 +474,8 @@ static void load_file(Loading *loading, const char *path, bool is_program) {
         } else {
             word = take(sizeof *word);
             word->level = program->highest + LEVELS; /* room below it for looser ones */
+            for (size_t l = 0; l < program->levels.length; l++) /* or where a word that says nothing goes */
+                if (!strcmp(((Level *)program->levels.at[l])->name, "values")) word->level = ((Level *)program->levels.at[l])->number;
             hook.word = word, hook.phrase = rest;
             run(loading, language->define, &hook);
             for (size_t m = 0; m < modifiers.length; m++) run(loading, ((Entry *)modifiers.at[m])->define, &hook);

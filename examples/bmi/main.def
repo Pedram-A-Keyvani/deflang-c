@@ -1,4 +1,6 @@
-use phrases
+use forms
+use console
+use joined
 use bmi
 
 say "Your weight in kg and your height in m or cm:"

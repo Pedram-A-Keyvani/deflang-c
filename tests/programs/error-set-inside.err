@@ -1,2 +1,2 @@
-error-set-inside.def, line 4: a name cannot be set in the middle of a line
+error-set-inside.def, line 5: a name cannot be set in the middle of a line
     say x if x otherwise x is 2

@@ -1,6 +1,6 @@
-use math
-use flags
 use languages
+use flags
+use console
 
 def[at nowhere] ONE doubled
     ONE * 2

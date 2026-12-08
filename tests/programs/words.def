@@ -1,4 +1,8 @@
-use phrases
+use forms
+use console
+use math
+use text
+use lists
 
 def measure A0
     letters is 0

@@ -1,4 +1,5 @@
-use logic
+use console
+use joined
 
 def A0 plus A1
     "(" A0 " plus " A1 ")"

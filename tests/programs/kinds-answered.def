@@ -1,4 +1,9 @@
-use formats
+use forms
+use console
+use joined
+use logic
+use math
+use kinds
 
 // the questions are answered while compiling when the kinds are known
 def double A0

@@ -1,18 +1,20 @@
 // A level can be put beside another, and `level` is still free as a name.
-use math
+use languages
 use statements
 use flags
-use languages
+use forms
+use console
+use math
 
-level powers tighter than products
-level shifts looser than sums
+level towers tighter than products
+level nudges looser than sums
 
-def[at powers] BASE to the TIMES
+def[at towers] BASE to the TIMES
     result is 1
     repeat TIMES times : result is result * BASE
     result
 
-def[at shifts] AMOUNT moved by STEP
+def[at nudges] AMOUNT moved by STEP
     AMOUNT * 100 + STEP
 
 say 2 * 3 to the 2

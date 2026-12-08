@@ -1,5 +1,10 @@
 // A value looked up in self reaches the app as the kind it is.
+use forms
+use console
+use logic
+use tables
 use math
+use formats
 use compiler
 
 self["r"] is a new table

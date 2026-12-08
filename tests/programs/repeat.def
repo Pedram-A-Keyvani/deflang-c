@@ -1,4 +1,7 @@
-use phrases
+use forms
+use console
+use comparison
+use math
 
 def counting A0
     n is 0

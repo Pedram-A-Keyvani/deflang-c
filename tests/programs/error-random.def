@@ -1,3 +1,4 @@
+use console
 use random
 
 say random number between 6 and 1

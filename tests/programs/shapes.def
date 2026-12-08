@@ -1,4 +1,10 @@
-use phrases
+use forms
+use console
+use joined
+use comparison
+use math
+use text
+use lists
 
 m is [1, 2, 3]
 add "four" to m

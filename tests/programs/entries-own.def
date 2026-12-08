@@ -1,4 +1,6 @@
-use phrases
+use console
+use math
+use lists
 
 // a program declares its own words for the pieces of a definition
 language describe

@@ -1,4 +1,7 @@
-use phrases
+use forms
+use console
+use math
+use lists
 
 items is [3, 9, 2]
 add 10 to items

@@ -71,32 +71,26 @@ for `dl_error(where, ...)`. A `cshared` block holds C that words share.
 
 ### Which word reads a line
 
-A word defined earlier is looser: a line is split by it first. So a library file `use`s the files
-whose words must be looser than its own, and the order of precedence is the same whatever a program
-asks for. There is no file that loads everything: a program names what it needs. `beside` puts a word on the same level as
-the one before it, where words group from the left:
+A line is split by its loosest word first. A word says how loose it is by naming its **level**,
+with `[at NAME]`:
 
 ```
-machine A + B
-    ...
-beside machine A - B
-    ...
-```
-
-A word can instead name its level, with `[at NAME]`; words on one level group from the left:
-
-```
-level sums
-level products                          // each new level is tighter
-
 machine[at sums] A + B
+machine[at sums] A - B
 machine[at products] A * B
-
-level powers tighter than products      // or: looser than
-def[at powers] BASE to the TIMES
 ```
 
-`math`, `comparison` and `logic` are written this way. The rest still goes by order.
+The levels are listed once, loosest first, in `deflang-lib/levels.def`, so the order of your `use`
+lines changes nothing. A word that names none is on `values`, the level of an ordinary phrase.
+Words on one level group from the left: `a - b - c` is `(a - b) - c`. If words from two files
+read a line equally well, that is an error naming both.
+
+A program or library can add levels of its own (`languages` brings the levels with it):
+
+```
+level towers tighter than products      // or: looser than
+def[at towers] BASE to the TIMES
+```
 
 `naming` before `machine` makes the first argument the name of a variable: the word gets the name as a
 text, and the name gets what the word gives. `give` is written that way.
@@ -165,9 +159,8 @@ the line that uses it.
 
 ### Saying how tight a word is
 
-A word defined later is tighter: a line is split by the earlier, looser words first. Modifiers say
-otherwise: `beside` puts a word on the level of the one before it (read from the left), `looser`
-below it, and `tighter` is what a word is anyway, said aloud:
+Besides `[at NAME]`, a modifier can place a word by the one defined before it: `beside` on its
+level, `looser` just below it, `tighter` just above it.
 
 ```
 tighter def A times B     // 1 plus 2 times 3  is  1 plus (2 times 3)
