@@ -16,7 +16,7 @@ typedef struct {
     Slot *define, *body, *line;
 } Entry;
 #define LEVELS 1000
-typedef struct { Program *program; const char *libraries; List loaded; int level; List entries, pending; int slots; Word *last; /* the word defined last */ } Loading;
+typedef struct { Program *program; const char *libraries; List loaded; List entries, pending; int slots; Word *last; /* the word defined last */ } Loading;
 
 bool is_slot(const char *text, int *number) {
     if (text[0] != 'A' || text[1] < '0' || text[1] > '7' || text[2]) return false;
@@ -445,12 +445,12 @@ static void load_file(Loading *loading, const char *path, bool is_program) {
             text = rest;
         }
         Entry *language = entry_of(loading, "language", text, &rest);
-        Hook hook = {program, line, NULL, loading->last, NULL, {0}, {0}, is_program};
+        Hook hook = {program, line, NULL, loading->last, NULL, {0}, {0}, is_program, false};
         if (!language) {
             if (modifiers.length || in_words.length || open) fail(line, "a word was expected here");
             Entry *statement = written_by(loading, "statement", line, &hook);
-            if (statement) {
-                run(loading, statement->line, &hook);
+            if (statement) run(loading, statement->line, &hook);
+            if (statement && !hook.declined) {
                 if (hook.replace.length) { lines = spliced(lines, i, hook.replace), i--; }
             } else if (starts(text, "use", &rest)) use(loading, line, rest);
             else if (is_program) push(&program->main, line);
@@ -473,7 +473,7 @@ static void load_file(Loading *loading, const char *path, bool is_program) {
             if (open_language != language) fail(line, "these phrases cannot share a body");
         } else {
             word = take(sizeof *word);
-            word->level = loading->level + LEVELS; /* room below it for looser ones */
+            word->level = program->highest + LEVELS; /* room below it for looser ones */
             hook.word = word, hook.phrase = rest;
             run(loading, language->define, &hook);
             for (size_t m = 0; m < modifiers.length; m++) run(loading, ((Entry *)modifiers.at[m])->define, &hook);
@@ -512,7 +512,7 @@ static void load_file(Loading *loading, const char *path, bool is_program) {
                 for (size_t k = 0; k < modifier->line->below.length; k++) push(&body, hook_substitute(modifier->line->below.at[k], 0, modifier->names[0], "self[\"definition\"]"));
                 run_self(loading, line, body, word);
             }
-            if (word->level > loading->level) loading->level = word->level;
+            if (word->level > program->highest) program->highest = word->level;
             rest = hook.phrase;
             open_language = language;
         }
@@ -536,7 +536,7 @@ static void load_file(Loading *loading, const char *path, bool is_program) {
 }
 
 Program *load(const char *file, const char *libraries) {
-    Loading loading = {take(sizeof(Program)), libraries, {0}, 0, {0}, {0}, 0, NULL};
+    Loading loading = {take(sizeof(Program)), libraries, {0}, {0}, {0}, 0, NULL};
     loading.program->libraries = libraries;
     loading.program->data = loading.program->state = loading.program->told = "";
     load_file(&loading, file, true);

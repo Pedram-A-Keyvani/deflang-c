@@ -1,0 +1,21 @@
+// A level can be put beside another, and `level` is still free as a name.
+use math
+use statements
+use flags
+use languages
+
+level powers tighter than products
+level shifts looser than sums
+
+def[at powers] BASE to the TIMES
+    result is 1
+    repeat TIMES times : result is result * BASE
+    result
+
+def[at shifts] AMOUNT moved by STEP
+    AMOUNT * 100 + STEP
+
+say 2 * 3 to the 2
+say 1 + 2 moved by 3 + 4
+level is 5
+say level + 1

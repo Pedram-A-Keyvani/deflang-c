@@ -65,7 +65,10 @@ typedef struct {
     const char *told;  /* `self` as the last run while compiling gave it back */
     List made;   /* of Word: words made for one use of a word that takes words as written */
     const char *libraries; /* the folder of the standard libraries */
+    List levels; /* of Level: those that have a name */
+    int highest; /* the highest level in use */
 } Program;
+typedef struct { const char *name; int number; } Level;
 Program *load(const char *file, const char *libraries);
 
 /* hooks: C that an entry (`language`, `modifier`, `statement`, `flag`) of a library runs while
@@ -80,6 +83,7 @@ typedef struct Hook {
     const char *args[8]; /* what the `words` of a flag or statement took: A0, A1, ... */
     List replace;        /* lines to read in the place of `line`, when a hook sets it */
     bool in_program;     /* the line is in the program, not a library */
+    bool declined;       /* a statement's hook: the line is not mine, read it as any other */
 } Hook;
 typedef void (*HookFunction)(Hook *);
 /* a copy of `line` with NAME written as VALUE, without its first `skip` lines below */

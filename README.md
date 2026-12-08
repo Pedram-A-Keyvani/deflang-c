@@ -83,6 +83,21 @@ beside machine A - B
     ...
 ```
 
+A word can instead name its level, with `[at NAME]`; words on one level group from the left:
+
+```
+level sums
+level products                          // each new level is tighter
+
+machine[at sums] A + B
+machine[at products] A * B
+
+level powers tighter than products      // or: looser than
+def[at powers] BASE to the TIMES
+```
+
+`math`, `comparison` and `logic` are written this way. The rest still goes by order.
+
 `naming` before `machine` makes the first argument the name of a variable: the word gets the name as a
 text, and the name gets what the word gives. `give` is written that way.
 

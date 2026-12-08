@@ -1,0 +1,6 @@
+use math
+use flags
+use languages
+
+def[at nowhere] ONE doubled
+    ONE * 2
