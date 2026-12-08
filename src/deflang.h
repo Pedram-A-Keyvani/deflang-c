@@ -55,7 +55,7 @@ typedef struct {
     BodyKind reads;
     List patterns; /* of Tokens */
     Line *line;    /* its header: the body is below it */
-    int level;     /* a word of a lower level is looser */
+    int level;     /* in thousandths: a line is split by the lowest level first; LAST_LEVEL: none */
     int takes;     /* A0, A1, ... */
     bool naming;   /* A0 is the name of a variable, which gets what the word gives */
     bool blocks;   /* the lines below it can be its last argument */
@@ -73,21 +73,20 @@ typedef struct {
     List headers;  /* of Line: where each phrase is written */
 } Word;
 typedef struct {
-    List words;  /* of Word, loosest first */
+    List words;  /* of Word, lowest level first */
     List shared; /* of Line: C that a library's words share */
     List main;   /* of Line: the program's own lines */
     const char *state; /* the sections that are the kernel's: words, entries */
     const char *told;  /* `self` as the last run while compiling gave it back */
     List made;   /* of Word: words made for one use of a word that takes words as written */
     const char *libraries; /* the folder of the standard libraries */
-    List levels; /* of Level: those that have a name */
-    int highest; /* the highest level in use */
     bool reached_only; /* run while compiling: read only the bodies the lines come to */
     long version;      /* counts words made and changed */
     List globals;      /* of Global */
     struct Source *top; /* the file that was asked for */
 } Program;
-typedef struct { const char *name; int number; } Level;
+#define LAST_LEVEL 1000000000 /* a word that says no level: split after every other */
+const char *level_text(int level); /* as written, `2.5`; empty for none */
 /* a name that words share while the app runs: one C variable */
 typedef struct { const char *name; struct Source *home; unsigned kinds; int number; bool set_by_words; } Global;
 Program *load(const char *file, const char *libraries);
@@ -101,7 +100,7 @@ Program *load_all(const char *libraries); /* every library, to say which one a l
 typedef struct Hook {
     Program *program;
     Line *line;          /* the header of a word, or the line of a statement */
-    Word *word;          /* the word being made (a new one, with its level one past the last); NULL for a statement */
+    Word *word;          /* the word being made (a new one, with no level); NULL for a statement */
     Word *before;        /* the word made before it, or NULL */
     const char *phrase;  /* a word's phrase as written, after its modifiers and language; a hook may change it */
     const char *args[8]; /* what the `words` of a flag or statement took: A0, A1, ... */

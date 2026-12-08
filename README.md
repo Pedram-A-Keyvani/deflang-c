@@ -106,31 +106,28 @@ with its own words, whatever the program loads. A line that wants a word from el
 which: ``cannot read this line without `use math` ``.
 
 The same goes for the words a file is *written* with: a file that defines words says
-`use languages`, and `use modifiers`, `statements` or `flags` for `beside`, `cshared` or `[at ...]`.
-Only level names are shared by every file.
+`use languages`, and `use modifiers`, `statements` or `flags` for `naming`, `cshared` or `[level ...]`.
 
 ### Which word reads a line
 
-A line is split by its loosest word first. A word says how loose it is by naming its **level**,
-with `[at NAME]`:
+A line is split first by its word of the lowest **level**, a number given with `[level N]`:
 
 ```
-machine[at sums] A + B
-machine[at sums] A - B
-machine[at products] A * B
+machine[level 3] A + B
+machine[level 4] A * B          // 2 + 3 * 4  is  2 + (3 * 4)
+machine length of TEXT          // no level: length of name + 1  is  (length of name) + 1
 ```
 
-The levels are listed once, loosest first, in `deflang-lib/levels.def`, so the order of your `use`
-lines changes nothing. A word that names none is on `values`, the level of an ordinary phrase.
-Words on one level group from the left: `a - b - c` is `(a - b) - c`. If words from two files
-read a line equally well, that is an error naming both.
+1. A lower level splits first. Any number will do, `2.5` too.
+2. A word with no level is split after all that have one.
+3. On one level the line reads from the left (`a - b - c` is `(a - b) - c`), and a phrase that
+   starts with a word takes all that follows it (`half of n squared` is `half of (n squared)`).
+4. Parentheses override all of it.
 
-A program or library can add levels of its own (`languages` brings the levels with it):
-
-```
-level towers tighter than products      // or: looser than
-def[at towers] BASE to the TIMES
-```
+The libraries use 0 for `is` and `for each`, 1 for `say`, `if`, `both` and text next to text, 2 for
+questions, 3 for `+ -`, 4 for `* /`, and 5 to 8 for billion down to hundred. If words from two
+files read a line equally well, that is an error naming both. `deflang read FILE` shows how each
+line was grouped.
 
 `naming` before `machine` makes the first argument the name of a variable: the word gets the name as a
 text, and the name gets what the word gives. `give` is written that way.
@@ -147,7 +144,7 @@ a number or a truth, it becomes a plain C one.
 ### Entries: the words a library is written with
 
 The kernel reads `use` and four words that declare an entry: `language`, `modifier`, `statement`
-and `flag`. Everything else on a line (`def`, `machine`, `beside`, `naming`, `cshared`, `[for ... in]`,
+and `flag`. Everything else on a line (`def`, `machine`, `naming`, `cshared`, `[for ... in]`,
 `kernel set`) is declared in `deflang-lib` (`languages.def`, `modifiers.def`, `statements.def`, `flags.def`), and what it does is the
 **C of its hooks**: ordinary C that the kernel runs while it reads the library, and that can read
 and change anything the kernel keeps about the word or line. A library, or a program, declares its
@@ -156,7 +153,7 @@ own the same way:
 ```
 modifier alongside              // on the level of the word before
     on define in c
-        if (self->before) self->word->level = self->before->level;
+        if (self->before) self->word->level = self->before->level;   // in thousandths
 
 statement shout
     words shout A0              // a whole line: shout hello
@@ -196,16 +193,6 @@ machine VALUE is a number
 `answers and`, `answers or` and `answers not` are for words that join or turn such questions. A
 library word that calls no def-lang word costs nothing to call, and an error in it is reported at
 the line that uses it.
-
-### Saying how tight a word is
-
-Besides `[at NAME]`, a modifier can place a word by the one defined before it: `beside` on its
-level, `looser` just below it, `tighter` just above it.
-
-```
-tighter def A times B     // 1 plus 2 times 3  is  1 plus (2 times 3)
-looser def A then B       // looser than times, and still tighter than plus
-```
 
 ### Arguments and flags
 

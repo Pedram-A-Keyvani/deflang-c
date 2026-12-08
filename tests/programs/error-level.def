@@ -2,5 +2,5 @@ use languages
 use flags
 use console
 
-def[at nowhere] ONE doubled
+def[level high] ONE doubled
     ONE * 2

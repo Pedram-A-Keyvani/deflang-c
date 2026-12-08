@@ -17,7 +17,6 @@ typedef struct {
     Slot *define, *body, *line;
     Source *home;            /* the file that declared it: it reaches that file and those that use it */
 } Entry;
-#define LEVELS 1000
 typedef struct { Program *program; const char *libraries; List loaded; List entries, pending; int slots; Word *last; /* the word defined last */ } Loading;
 
 bool is_slot(const char *text, int *number) {
@@ -385,6 +384,7 @@ static const char *escaped(const char *text) {
         else add(&out, "%c", *text);
     return out.at;
 }
+const char *level_text(int level) { return level == LAST_LEVEL ? "" : form("%g", level / 1000.0); }
 static const char *phrase_of(const Word *word, const Tokens *pattern) {
     Text said = {0};
     for (int t = 0, n; t < pattern->length; t++) add(&said, "%s%s", t ? " " : "", pattern->at[t].kind == WORD && is_slot(pattern->at[t].text, &n) ? word->names[n] : pattern->at[t].text);
@@ -393,8 +393,8 @@ static const char *phrase_of(const Word *word, const Tokens *pattern) {
 static void facts(Text *out, int depth, const Source *source, const Word *original) {
     const char *clash;
     Word as = as_seen(source, original, &clash), *word = &as;
-    add(out, "%d\tlevel\ti\t%d\n%d\tnaming\tb\t%d\n%d\tleftward\tb\t%d\n%d\tblocks\tb\t%d\n%d\tlanguage\ts\t%s\n",
-        depth, word->level, depth, word->naming, depth, word->leftward, depth, word->blocks, depth, word->language);
+    add(out, "%d\tlevel\t%s\t%.10g\n%d\tnaming\tb\t%d\n%d\tleftward\tb\t%d\n%d\tblocks\tb\t%d\n%d\tlanguage\ts\t%s\n",
+        depth, word->level % 1000 ? "f" : "i", word->level / 1000.0, depth, word->naming, depth, word->leftward, depth, word->blocks, depth, word->language);
 }
 static const char *const SECTIONS[][2] = {{"languages", "language"}, {"modifiers", "modifier"}, {"statements", "statement"}, {"flags", "flag"}};
 static const char *state_of(Loading *loading, const Source *source, const Word *definition) {
@@ -418,8 +418,13 @@ static const char *state_of(Loading *loading, const Source *source, const Word *
     if (definition) { add(&out, "0\tdefinition\tt\t\n"); facts(&out, 1, source, definition); }
     return out.at;
 }
+/* a level written as a number, in thousandths */
+static int level_of(const char *value) {
+    double said = atof(value) * 1000;
+    return said >= LAST_LEVEL ? LAST_LEVEL : said <= 0 ? 0 : (int)(said + 0.5);
+}
 static void set_fact(Word *word, const char *field, const char *value) {
-    if (!strcmp(field, "level")) word->level = atoi(value);
+    if (!strcmp(field, "level")) word->level = level_of(value);
     else if (!strcmp(field, "naming")) word->naming = *value == '1';
     else if (!strcmp(field, "leftward")) word->leftward = *value == '1';
     else if (!strcmp(field, "blocks")) word->blocks = *value == '1';
@@ -430,14 +435,15 @@ static void change(Program *program, Source *source, Word *word, const char *fie
     for (int f = 0; f < FACTS; f++) {
         const char *clash;
         Word as = as_seen(source, word, &clash);
-        if (strcmp(field, names[f]) || (atoi(value) == fact_of(&as, f) && !clash)) continue;
+        int said = f == FACT_LEVEL ? level_of(value) : atoi(value);
+        if (strcmp(field, names[f]) || (said == fact_of(&as, f) && !clash)) continue;
         Change *made = take(sizeof *made);
-        *made = (Change){word, f, atoi(value)};
+        *made = (Change){word, f, said};
         push(&source->changes, made);
         program->version++;
     }
 }
-static void sort_words(Program *program) { /* loosest first; those of one level keep their order */
+static void sort_words(Program *program) { /* lowest level first; those of one level keep their order */
     for (size_t i = 1; i < program->words.length; i++) {
         Word *word = program->words.at[i];
         size_t at = i;
@@ -585,9 +591,7 @@ static Source *load_file(Loading *loading, const char *path, bool is_program) {
             if (open_language != language) fail(line, "these phrases cannot share a body");
         } else {
             word = take(sizeof *word);
-            word->level = program->highest + LEVELS; /* room below it for looser ones */
-            for (size_t l = 0; l < program->levels.length; l++) /* or where a word that says nothing goes */
-                if (!strcmp(((Level *)program->levels.at[l])->name, "values")) word->level = ((Level *)program->levels.at[l])->number;
+            word->level = LAST_LEVEL;
             hook.word = word, hook.phrase = rest;
             run(loading, language->define, &hook);
             for (size_t m = 0; m < modifiers.length; m++) run(loading, ((Entry *)modifiers.at[m])->define, &hook);
@@ -633,7 +637,6 @@ static Source *load_file(Loading *loading, const char *path, bool is_program) {
                 for (size_t k = 0; k < modifier->line->below.length; k++) push(&body, hook_substitute(modifier->line->below.at[k], 0, modifier->names[0], table));
                 run_self(loading, line, body, word);
             }
-            if (word->level > program->highest) program->highest = word->level;
             rest = hook.phrase;
             open_language = language;
         }
@@ -649,7 +652,7 @@ static Source *load_file(Loading *loading, const char *path, bool is_program) {
         word->number = program->words.length;
         push(&program->words, word);
         program->version++;
-        /* the words are kept loosest first: a looser one goes before those tighter than it */
+        /* the words are kept lowest level first */
         for (size_t at = program->words.length - 1; at && ((Word *)program->words.at[at - 1])->level > word->level; at--)
             program->words.at[at] = program->words.at[at - 1], program->words.at[at - 1] = word;
         loading->last = word;
@@ -665,17 +668,16 @@ void list_words(Program *program, bool tabbed) {
     for (size_t i = 0; i < program->words.length; i++) {
         Word *word = program->words.at[i];
         if (!sees(&asking, word)) continue;
-        const char *clash, *level = "";
+        const char *clash;
         Word as = as_seen(program->top, word, &clash);
-        for (size_t l = 0; l < program->levels.length; l++)
-            if (((Level *)program->levels.at[l])->number == as.level) level = ((Level *)program->levels.at[l])->name;
+        const char *level = level_text(as.level);
         for (size_t k = 0; k < word->patterns.length; k++) {
             const Line *header = word->headers.at[k];
             const char *phrase = phrase_of(word, word->patterns.at[k]);
             if (tabbed) printf("%s\t%s\t%d\t%s\n", phrase, header->source->path, header->number, level);
             else {
                 const char *slash = strrchr(header->source->path, '/');
-                printf("%-44s %s:%d%s%s\n", phrase, slash ? slash + 1 : header->source->path, header->number, *level ? "  at " : "", level);
+                printf("%-44s %s:%d%s%s\n", phrase, slash ? slash + 1 : header->source->path, header->number, *level ? "  level " : "", level);
             }
         }
     }

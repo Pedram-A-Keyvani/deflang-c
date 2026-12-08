@@ -1,4 +1,5 @@
 use languages
+use modifiers
 use forms
 use console
 use joined
@@ -19,10 +20,10 @@ say 1 plus 2 minus 3
 self["words"]["A0 minus A1"]["level"] is self["words"]["A0 plus A1"]["level"]
 
 // the entries are too: another name for a modifier of the library
-self["modifiers"]["next to"] is self["modifiers"]["beside"]
+self["modifiers"]["next to"] is self["modifiers"]["naming"]
 
-next to def A0 and then A1
-    "(" A0 " and then " A1 ")"
+next to def A0 shouted
+    A0 "!"
 
 // a modifier in def-lang that keeps its own count in self, from one use to the next
 self["counted"] is 0
@@ -37,5 +38,7 @@ counted def second thing
 def A0 (A1 as written) so far
     self["counted"] + A0
 
-say 7 minus 2 and then 3
+x is 1
+x shouted
+say x
 say 100 uses so far

@@ -1,5 +1,6 @@
-/* Reading a line: the loosest word that fits splits it, and its arguments are read
- * the same way. A name the body sets is that variable. */
+/* Reading a line: the word of the lowest level that fits splits it, and its arguments are
+ * read the same way. On one level the line reads from the left, and a phrase that starts with
+ * a word takes all that follows it. A name the body sets is that variable. */
 #include "deflang.h"
 #include <ctype.h>
 #include <stdlib.h>
@@ -232,13 +233,14 @@ static bool match(Reading *r, Word *word, Tokens *pattern, int p, int t, int to,
     return false;
 }
 
-/* the first level, loosest first, with a word that fits; `without` words are left off the pattern's end */
+/* the lowest level with a word that fits; `without` words are left off the pattern's end */
 static Node *phrase(Reading *r, int from, int to, bool block) {
     const List *words = &r->program->words, *seen = words_seen(r->program, r->line->source);
     if (seen) words = seen;
 #define AS(i) (seen ? &((Seen *)seen->at[i])->as : (Word *)words->at[i])
     for (size_t i = 0; i < words->length;) {
-        int level = AS(i)->level, best = -1;
+        int level = AS(i)->level;
+        long best = -1;
         Node *chosen = NULL;
         Word *winner = NULL, *rival = NULL; /* another file's word that fits just as well */
         for (; i < words->length && AS(i)->level == level; i++) {
@@ -250,8 +252,14 @@ static Node *phrase(Reading *r, int from, int to, bool block) {
                 if (pattern.length <= 0) continue;
                 Node *arguments[8] = {0};
                 int split = -1;
-                if (!match(r, as, &pattern, 0, from, to, arguments, &split) || split < best) continue;
-                if (split == best) {
+                if (!match(r, as, &pattern, 0, from, to, arguments, &split)) continue;
+                /* a phrase that starts here takes all that follows; else the last word splits,
+                 * so the line reads from the left. At one place, the longer phrase. */
+                int fixed = 0;
+                for (int t = 0, n; t < pattern.length; t++) fixed += !is_slot(pattern.at[t].text, &n);
+                long rank = (split < 0 ? 0 : split == from ? 1000000 : split + 1) * 100L + fixed;
+                if (rank < best) continue;
+                if (rank == best) {
                     if (winner && strcmp(word->line->file, winner->line->file)) rival = word;
                     continue;
                 }
@@ -263,7 +271,7 @@ static Node *phrase(Reading *r, int from, int to, bool block) {
                 chosen->word = word->written ? made_for(r, word, arguments) : word;
                 chosen->naming = as->naming;
                 memcpy(chosen->at, arguments, word->takes * sizeof *arguments);
-                best = split;
+                best = rank;
             }
         }
         if (rival) fail(r->line, "two words read this equally well: %s:%d and %s:%d", winner->line->file, winner->line->number, rival->line->file, rival->line->number);

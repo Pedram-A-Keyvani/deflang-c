@@ -15,13 +15,6 @@ static void widen(Tokens tokens, const Node *inside, int *from, int *to) {
 static void span(Text *out, Tokens tokens, int from, int to) {
     add(out, "%s%d-%d", out->length ? "," : "", tokens.at[from].at, tokens.at[to - 1].at + tokens.at[to - 1].length);
 }
-static const char *level_of(const Program *program, const Word *word) {
-    for (size_t i = 0; i < program->levels.length; i++) {
-        const Level *level = program->levels.at[i];
-        if (level->number == word->level) return level->name;
-    }
-    return "";
-}
 /* the word's phrase as written: the one whose fixed words are those the line has */
 static const char *phrase_of(const Word *word, Tokens tokens, const char *own) {
     const char *first = NULL;
@@ -60,7 +53,7 @@ static void phrases(const Program *program, const Line *line, Tokens tokens, con
         for (int i = node->from; i < node->to; i++)
             if (own[i]) span(&fixed, tokens, i, i + 1);
         printf("%d\t%s\t%s\t%s\t%s\n", line->number, fixed.length ? fixed.at : "", parts.length ? parts.at : "",
-               level_of(program, node->word), phrase_of(node->word, tokens, own));
+               level_text(node->word->level), phrase_of(node->word, tokens, own));
         if (!root && !(node->from > 0 && node->to < tokens.length && mark(tokens, node->from - 1, "(") && mark(tokens, node->to, ")")))
             opens[node->from]++, closes[node->to - 1]++;
     }

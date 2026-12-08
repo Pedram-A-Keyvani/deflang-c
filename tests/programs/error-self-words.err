@@ -1,2 +1,2 @@
-error-self-words.def, line 7: tight.def and tighter.def change a word of this line differently (math.def:52): change it in this file to choose
+error-self-words.def, line 7: tight.def and tighter.def change a word of this line differently (math.def:51): change it in this file to choose
     say 1 + 2 * 3

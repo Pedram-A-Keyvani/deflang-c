@@ -1,23 +1,26 @@
-// A level can be put beside another, and `level` is still free as a name.
+// A word's level says when it is read: the lowest splits a line first, and a word that says
+// none is split last. `level` is still free as a name.
 use languages
-use statements
 use flags
 use forms
 use console
 use math
 
-level towers tighter than products
-level nudges looser than sums
-
-def[at towers] BASE to the TIMES
+def[level 4.5] BASE to the TIMES
     result is 1
     repeat TIMES times : result is result * BASE
     result
 
-def[at nudges] AMOUNT moved by STEP
+def[level 2.5] AMOUNT moved by STEP
     AMOUNT * 100 + STEP
+
+def twice VALUE
+    VALUE * 2
 
 say 2 * 3 to the 2
 say 1 + 2 moved by 3 + 4
+say twice 5 + 1
+say twice (5 + 1)
+say 10 - 3 - 2
 level is 5
 say level + 1

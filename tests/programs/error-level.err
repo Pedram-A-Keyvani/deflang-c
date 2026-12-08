@@ -1,2 +1,2 @@
-error-level.def, line 5: there is no level `nowhere`
+error-level.def, line 5: a level is a number, like `[level 2]`
     def ONE doubled
