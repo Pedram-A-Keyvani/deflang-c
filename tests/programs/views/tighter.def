@@ -1,0 +1,6 @@
+use compiler
+use forms
+use tables
+use math
+
+self["words"]["A + B"]["level"] is self["words"]["A * B"]["level"] + 500

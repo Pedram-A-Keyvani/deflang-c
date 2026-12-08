@@ -77,8 +77,9 @@ words, and still has to `use math` before writing `2 * 3`. A library's lines are
 with its own words, whatever the program loads. A line that wants a word from elsewhere says
 which: ``cannot read this line without `use math` ``.
 
-The words a library is *written* with (`def`, `machine`, `beside`, ...) and level names are still
-shared by every file.
+The same goes for the words a file is *written* with: a file that defines words says
+`use languages`, and `use modifiers`, `statements` or `flags` for `beside`, `cshared` or `[at ...]`.
+Only level names are shared by every file.
 
 ### Which word reads a line
 
@@ -196,7 +197,10 @@ A program or library that speaks of `self` writes `use compiler` first.
 `use`s wrote themselves, not what those borrowed. A word that runs while compiling also sees the
 `self` of the line that uses it, and that wins: you can add to a library's values, or replace them,
 for your own lines only. If two used files set one value differently, reading it is an error;
-setting it in your file chooses. (`self["words"]` and the entries are still shared.)
+setting it in your file chooses.
+
+Changes to words (`self["words"]`) and new names for entries reach the same way: the file that
+makes one, and the files that use it. The library whose word it is reads its own lines as before.
 
 | In `self` | What it is | Changing it |
 |---|---|---|

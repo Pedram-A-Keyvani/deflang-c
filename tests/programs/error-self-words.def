@@ -1,0 +1,7 @@
+// Two used files change one word differently.
+use views/tight
+use views/tighter
+use math
+use console
+
+say 1 + 2 * 3

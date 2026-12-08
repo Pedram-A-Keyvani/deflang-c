@@ -15,6 +15,7 @@ typedef struct {
     const char *kind, *name; /* `language`, `modifier`, `statement` or `flag`; one or more words */
     Tokens words;            /* how a statement or flag is written: its name, or its `words` */
     Slot *define, *body, *line;
+    Source *home;            /* the file that declared it: it reaches that file and those that use it */
 } Entry;
 #define LEVELS 1000
 typedef struct { Program *program; const char *libraries; List loaded; List entries, pending; int slots; Word *last; /* the word defined last */ } Loading;
@@ -162,6 +163,7 @@ static Slot *slot_of(Loading *loading, Line *line) {
 static void declare(Loading *loading, Line *line, const char *kind, const char *name) {
     Entry *entry = take(sizeof *entry);
     entry->kind = kind, entry->name = name;
+    entry->home = line->source;
     Line named = *line;
     entry->words = tokens_of(&named, name);
     for (size_t i = 0; i < line->below.length; i++) {
@@ -197,7 +199,22 @@ static bool declared(Loading *loading, Line *line) {
 }
 
 /* the entry of a kind that the text starts with, the longest name first; `rest` is what follows */
-static Entry *entry_of(Loading *loading, const char *kind, const char *text, const char **rest) {
+static bool uses(const Source *from, const Source *home) {
+    if (from == home) return true;
+    for (size_t i = 0; from && i < from->uses.length; i++)
+        if (from->uses.at[i] == home) return true;
+    return false;
+}
+/* a NULL line asks among all entries, to say which file a line wants */
+static bool reaches(const Entry *entry, const Line *line) {
+    return !line || uses(line->source, entry->home) || (line->also && uses(line->also, entry->home));
+}
+static _Noreturn void unused(const Line *line, const Entry *entry) {
+    const char *name = strrchr(entry->home->path, '/') + 1;
+    fail(line, "cannot read this line without `use %.*s`", (int)(strlen(name) - 4), name);
+}
+
+static Entry *entry_of(Loading *loading, const Line *line, const char *kind, const char *text, const char **rest) {
     Entry *found = NULL;
     for (size_t i = 0; i < loading->entries.length; i++) {
         Entry *entry = loading->entries.at[i];
@@ -205,7 +222,7 @@ static Entry *entry_of(Loading *loading, const char *kind, const char *text, con
         size_t length = strlen(entry->name);
         bool flagged = !strcmp(kind, "language") && !strncmp(text, entry->name, length) && text[length] == '[';
         if (flagged) after = text + length;
-        if (!strcmp(entry->kind, kind) && (flagged || starts(text, entry->name, &after)) && (!found || length > strlen(found->name))) found = entry, *rest = after;
+        if (!strcmp(entry->kind, kind) && reaches(entry, line) && (flagged || starts(text, entry->name, &after)) && (!found || length > strlen(found->name))) found = entry, *rest = after;
     }
     return found;
 }
@@ -228,11 +245,11 @@ static bool written_as(const Tokens *pattern, const Tokens *tokens, const char *
     }
     return t == tokens->length;
 }
-static Entry *written_by(Loading *loading, const char *kind, Line *line, Hook *hook) {
+static Entry *written_by(Loading *loading, const Line *from, const char *kind, Line *line, Hook *hook) {
     Tokens tokens = tokens_of(line, line->text);
     for (size_t i = 0; i < loading->entries.length; i++) {
         Entry *entry = loading->entries.at[i];
-        if (!strcmp(entry->kind, kind) && entry->words.length && written_as(&entry->words, &tokens, hook->args)) return entry;
+        if (!strcmp(entry->kind, kind) && reaches(entry, from) && entry->words.length && written_as(&entry->words, &tokens, hook->args)) return entry;
         memset(hook->args, 0, sizeof hook->args);
     }
     return NULL;
@@ -328,19 +345,21 @@ static const char *phrase_of(const Word *word, const Tokens *pattern) {
     for (int t = 0, n; t < pattern->length; t++) add(&said, "%s%s", t ? " " : "", pattern->at[t].kind == WORD && is_slot(pattern->at[t].text, &n) ? word->names[n] : pattern->at[t].text);
     return said.at;
 }
-static void facts(Text *out, int depth, const Word *word) {
+static void facts(Text *out, int depth, const Source *source, const Word *original) {
+    const char *clash;
+    Word as = as_seen(source, original, &clash), *word = &as;
     add(out, "%d\tlevel\ti\t%d\n%d\tnaming\tb\t%d\n%d\tleftward\tb\t%d\n%d\tblocks\tb\t%d\n%d\tlanguage\ts\t%s\n",
         depth, word->level, depth, word->naming, depth, word->leftward, depth, word->blocks, depth, word->language);
 }
 static const char *const SECTIONS[][2] = {{"languages", "language"}, {"modifiers", "modifier"}, {"statements", "statement"}, {"flags", "flag"}};
-static const char *state_of(Loading *loading, const Word *definition) {
+static const char *state_of(Loading *loading, const Source *source, const Word *definition) {
     Text out = {0};
     add(&out, "0\twords\tt\t\n");
     for (size_t i = 0; i < loading->program->words.length; i++) {
         Word *word = loading->program->words.at[i];
         for (size_t k = 0; k < word->patterns.length; k++) {
             add(&out, "1\t%s\tt\t\n", escaped(phrase_of(word, word->patterns.at[k])));
-            facts(&out, 2, word);
+            facts(&out, 2, source, word);
         }
     }
     for (size_t s = 0; s < 4; s++) {
@@ -350,8 +369,8 @@ static const char *state_of(Loading *loading, const Word *definition) {
             if (!strcmp(entry->kind, SECTIONS[s][1])) add(&out, "1\t%s\ts\t%s\n", entry->name, entry->name);
         }
     }
-    if (loading->last) { add(&out, "0\tlast word\tt\t\n"); facts(&out, 1, loading->last); }
-    if (definition) { add(&out, "0\tdefinition\tt\t\n"); facts(&out, 1, definition); }
+    if (loading->last) { add(&out, "0\tlast word\tt\t\n"); facts(&out, 1, source, loading->last); }
+    if (definition) { add(&out, "0\tdefinition\tt\t\n"); facts(&out, 1, source, definition); }
     return out.at;
 }
 static void set_fact(Word *word, const char *field, const char *value) {
@@ -359,6 +378,19 @@ static void set_fact(Word *word, const char *field, const char *value) {
     else if (!strcmp(field, "naming")) word->naming = *value == '1';
     else if (!strcmp(field, "leftward")) word->leftward = *value == '1';
     else if (!strcmp(field, "blocks")) word->blocks = *value == '1';
+}
+/* the line's file changed a fact of a word: kept with the file, for its lines and its users' */
+static void change(Program *program, Source *source, Word *word, const char *field, const char *value) {
+    static const char *names[] = {"level", "naming", "leftward", "blocks"};
+    for (int f = 0; f < FACTS; f++) {
+        const char *clash;
+        Word as = as_seen(source, word, &clash);
+        if (strcmp(field, names[f]) || (atoi(value) == fact_of(&as, f) && !clash)) continue;
+        Change *made = take(sizeof *made);
+        *made = (Change){word, f, atoi(value)};
+        push(&source->changes, made);
+        program->version++;
+    }
 }
 static void sort_words(Program *program) { /* loosest first; those of one level keep their order */
     for (size_t i = 1; i < program->words.length; i++) {
@@ -404,7 +436,7 @@ static void take_back(Loading *loading, const Line *where, const char *given, Wo
             for (size_t i = 0; i < program->words.length; i++) {
                 Word *word = program->words.at[i];
                 for (size_t k = 0; k < word->patterns.length; k++)
-                    if (!strcmp(phrase_of(word, word->patterns.at[k]), name)) set_fact(word, key, value), found = true;
+                    if (!strcmp(phrase_of(word, word->patterns.at[k]), name)) change(program, where->source, word, key, value), found = true;
             }
             if (!found) fail(where, "there is no word `%s`", name);
         }
@@ -414,6 +446,7 @@ static void take_back(Loading *loading, const Line *where, const char *given, Wo
             Entry *entry = take(sizeof *entry);
             *entry = *same;
             entry->name = key;
+            entry->home = where->source; /* the new name reaches as far as what this file defines */
             Line named = *where;
             if (!strcmp(entry->kind, "modifier")) entry->words = tokens_of(&named, key);
             push(&loading->entries, entry);
@@ -433,7 +466,7 @@ static void run_self(Loading *loading, const Line *where, List lines, Word *defi
     const Source *home = lines.length ? ((Line *)lines.at[0])->source : NULL;
     const char *given = self_view(where, &lines, where->source, home);
     push(&lines, line_of(where, "tell the compiler self"));
-    const char *said = compile_time(loading->program, where, lines, form("%s%s", state_of(loading, definition), given));
+    const char *said = compile_time(loading->program, where, lines, form("%s%s", state_of(loading, where->source, definition), given));
     fputs(said, stderr); /* what the lines said, while compiling */
     take_back(loading, where, given, definition);
 }
@@ -459,21 +492,37 @@ static Source *load_file(Loading *loading, const char *path, bool is_program) {
         if (declared(loading, line)) { if (open) fail(open->line, "this word has no body"); continue; }
         List modifiers = {0}, in_words = {0};
         for (;;) {
-            Entry *modifier = entry_of(loading, "modifier", text, &rest);
+            Entry *modifier = entry_of(loading, line, "modifier", text, &rest);
             Word *spoken = modifier ? NULL : modifier_word(loading->program, line, text, &rest);
             const char *after;
             if (modifier) push(&modifiers, modifier);
-            else if (spoken && entry_of(loading, "language", rest, &after)) push(&in_words, spoken);
+            else if (spoken && entry_of(loading, line, "language", rest, &after)) push(&in_words, spoken);
             else break;
             text = rest;
         }
-        Entry *language = entry_of(loading, "language", text, &rest);
+        Entry *language = entry_of(loading, line, "language", text, &rest);
+        if (!language) { /* a definition of a file that does not use what it is written with */
+            const char *at = line->text, *after;
+            Entry *hidden = NULL, *modifier;
+            while ((modifier = entry_of(loading, NULL, "modifier", at, &after))) {
+                if (!hidden && !reaches(modifier, line)) hidden = modifier;
+                at = after;
+            }
+            Entry *other = entry_of(loading, NULL, "language", at, &after);
+            if (other && !reaches(other, line)) hidden = other;
+            if (other && hidden) unused(line, hidden);
+        }
         Hook hook = {program, line, NULL, loading->last, NULL, {0}, {0}, is_program, false};
         if (!language) {
             if (modifiers.length || in_words.length || open) fail(line, "a word was expected here");
-            Entry *statement = written_by(loading, "statement", line, &hook);
+            Entry *statement = written_by(loading, line, "statement", line, &hook);
+            if (!statement && !is_program) {
+                Entry *hidden = written_by(loading, NULL, "statement", line, &hook);
+                if (hidden) unused(line, hidden);
+            }
             if (statement) run(loading, statement->line, &hook);
             if (statement && !hook.declined) {
+                for (size_t made = 0; made < hook.replace.length; made++) ((Line *)hook.replace.at[made])->also = statement->home;
                 if (hook.replace.length) { lines = spliced(lines, i, hook.replace), i--; }
             } else if (starts(text, "use", &rest)) use(loading, line, rest);
             else if (is_program) push(&program->main, line);
@@ -513,8 +562,13 @@ static Source *load_file(Loading *loading, const char *path, bool is_program) {
                     at = *end ? end + 1 : end;
                     while (*at == ' ') at++;
                     Line *written = line_of(line, one);
-                    Entry *flag = written_by(loading, "flag", written, &hook);
-                    if (!flag) fail(line, "there is no flag `%s`", one);
+                    written->also = line->also;
+                    Entry *flag = written_by(loading, written, "flag", written, &hook);
+                    if (!flag) {
+                        Entry *hidden = written_by(loading, NULL, "flag", written, &hook);
+                        if (hidden) unused(line, hidden);
+                        fail(line, "there is no flag `%s`", one);
+                    }
                     /* the line without this flag, which a flag may repeat or change */
                     Line *without = take(sizeof *without);
                     *without = *line;
@@ -526,6 +580,7 @@ static Source *load_file(Loading *loading, const char *path, bool is_program) {
                     run(loading, flag->define, &hook);
                     hook.line = line;
                     memset(hook.args, 0, sizeof hook.args);
+                    for (size_t made = 0; made < hook.replace.length; made++) ((Line *)hook.replace.at[made])->also = flag->home;
                     if (hook.replace.length) lines = spliced(lines, i, hook.replace), i--, replaced_line = true;
                 }
                 if (replaced_line) continue;
@@ -551,6 +606,7 @@ static Source *load_file(Loading *loading, const char *path, bool is_program) {
         if (body) all_used(word), run(loading, language->body, &hook);
         word->number = program->words.length;
         push(&program->words, word);
+        program->version++;
         /* the words are kept loosest first: a looser one goes before those tighter than it */
         for (size_t at = program->words.length - 1; at && ((Word *)program->words.at[at - 1])->level > word->level; at--)
             program->words.at[at] = program->words.at[at - 1], program->words.at[at - 1] = word;
@@ -580,6 +636,6 @@ Program *load(const char *file, const char *libraries) {
     loading.program->libraries = libraries;
     loading.program->state = loading.program->told = "";
     load_file(&loading, file, true);
-    loading.program->state = state_of(&loading, NULL);
+    loading.program->state = state_of(&loading, ((Source *)loading.loaded.at[0]), NULL);
     return loading.program;
 }

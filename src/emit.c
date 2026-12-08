@@ -78,7 +78,7 @@ static void set(Writer *w, int n, Value value) { /* takes `value` over */
 static bool sets(List *statements, int number);
 static bool node_sets(Node *node, int number) {
     if (!node) return false;
-    if ((node->what == ASSIGN || (node->what == CALL && node->word->naming)) && node->at[0]->variable == number) return true;
+    if ((node->what == ASSIGN || (node->what == CALL && node->naming)) && node->at[0]->variable == number) return true;
     for (int i = 0; i < node->length; i++)
         if (node_sets(node->at[i], number)) return true;
     return sets(&node->block, number);
@@ -299,7 +299,7 @@ static Value emit(Writer *w, Node *node, bool ranges) {
     Value values[8];
     bool reached = true;
     for (int i = 0; i < word->takes; i++) {
-        values[i] = word->naming && !i ? text(w, node->at[0]->text) : emit(w, node->at[i], false);
+        values[i] = node->naming && !i ? text(w, node->at[0]->text) : emit(w, node->at[i], false);
         reached &= values[i].kinds != 0;
     }
     if (!reached) { /* no value ever gets here */
@@ -307,12 +307,12 @@ static Value emit(Writer *w, Node *node, bool ranges) {
         return (Value){"dl_nothing()", false, 0};
     }
     /* what the call gives, which for a word that names is what the name gets */
-    Kinds back = word->naming ? variable_kinds(w, node->at[0]->variable) : kinds;
-    Value result = word->does == DEF ? call(w, node, values, back) : native_call(w, node, values, word->naming ? ANY : back);
+    Kinds back = node->naming ? variable_kinds(w, node->at[0]->variable) : kinds;
+    Value result = word->does == DEF ? call(w, node, values, back) : native_call(w, node, values, node->naming ? ANY : back);
     for (int i = 0; i < word->takes; i++) release(w, values[i]);
     if (!ranges && (result.kinds & RANGE)) /* only `for each` sees a range */
         result = fresh(w, LIST, form("dl_listed(%s)", result.name));
-    if (word->naming) {
+    if (node->naming) {
         set(w, node->at[0]->variable, result);
         return (Value){"dl_nothing()", false, NOTHING};
     }

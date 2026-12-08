@@ -166,7 +166,7 @@ static Kinds expression(Types *types, Instance *instance, Node *node, bool range
         Word *word = node->word;
         bool reached = true;
         for (int n = 0; n < word->takes; n++) {
-            given[n] = word->naming && !n ? TEXT : expression(types, instance, node->at[n], false);
+            given[n] = node->naming && !n ? TEXT : expression(types, instance, node->at[n], false);
             reached &= given[n] != 0;
         }
         if (!reached) break;
@@ -182,7 +182,7 @@ static Kinds expression(Types *types, Instance *instance, Node *node, bool range
             kinds = instance_for(types, word, given)->result;
         }
         if (!ranges) kinds = listed(kinds);
-        if (word->naming) {
+        if (node->naming) {
             more(types, &instance->variables[node->at[0]->variable], listed(kinds));
             kinds = NOTHING;
         }

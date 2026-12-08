@@ -199,29 +199,34 @@ static bool match(Reading *r, Word *word, Tokens *pattern, int p, int t, int to,
 
 /* the first level, loosest first, with a word that fits; `without` words are left off the pattern's end */
 static Node *phrase(Reading *r, int from, int to, bool block) {
-    List *words = &r->program->words;
+    const List *words = &r->program->words, *seen = words_seen(r->program, r->line->source);
+    if (seen) words = seen;
+#define AS(i) (seen ? &((Seen *)seen->at[i])->as : (Word *)words->at[i])
     for (size_t i = 0; i < words->length;) {
-        int level = ((Word *)words->at[i])->level, best = -1;
+        int level = AS(i)->level, best = -1;
         Node *chosen = NULL;
         Word *winner = NULL, *rival = NULL; /* another file's word that fits just as well */
-        for (; i < words->length && ((Word *)words->at[i])->level == level; i++) {
-            Word *word = words->at[i];
-            if ((block && !word->blocks) || !sees(r->line, word)) continue;
+        for (; i < words->length && AS(i)->level == level; i++) {
+            Word *as = AS(i), *word = seen ? ((Seen *)seen->at[i])->word : as;
+            if ((block && !as->blocks) || !sees(r->line, word)) continue;
             for (size_t k = 0; k < word->patterns.length; k++) {
                 Tokens pattern = *(Tokens *)word->patterns.at[k];
                 if (block) pattern.length -= 2; /* for each x in y : body, with the body below */
                 if (pattern.length <= 0) continue;
                 Node *arguments[8] = {0};
                 int split = -1;
-                if (!match(r, word, &pattern, 0, from, to, arguments, &split) || split < best) continue;
+                if (!match(r, as, &pattern, 0, from, to, arguments, &split) || split < best) continue;
                 if (split == best) {
                     if (winner && strcmp(word->line->file, winner->line->file)) rival = word;
                     continue;
                 }
+                if (seen && ((Seen *)seen->at[i])->clash)
+                    fail(r->line, "%s change a word of this line differently (%s:%d): change it in this file to choose", ((Seen *)seen->at[i])->clash, strrchr(word->line->file, '/') ? strrchr(word->line->file, '/') + 1 : word->line->file, word->line->number);
                 winner = word, rival = NULL;
                 What what = word->does == SET ? ASSIGN : word->does == CHOOSE ? PICK : word->does == EACH ? LOOP : word->does == REPEAT ? TIMES : word->does == WHILE ? WHILE_LOOP : CALL;
                 chosen = node(what, NULL, word->takes);
                 chosen->word = word->written ? made_for(r, word, arguments) : word;
+                chosen->naming = as->naming;
                 memcpy(chosen->at, arguments, word->takes * sizeof *arguments);
                 best = split;
             }
@@ -231,6 +236,7 @@ static Node *phrase(Reading *r, int from, int to, bool block) {
     }
     return NULL;
 }
+#undef AS
 
 static Node *simple(Reading *r, int from, int to) {
     Token *token = &r->tokens.at[from];
@@ -286,8 +292,9 @@ static void names(Program *program, List *lines, Scope *scope) {
         for (int start = 0; start < tokens.length && !question; start++) {
             if (start && !is(tokens.at[start - 1], ":")) continue;
             for (size_t w = 0; w < program->words.length; w++) {
+                const char *clash;
                 Word *word = program->words.at[w];
-                if (!word->naming) continue;
+                if (!as_seen(line->source, word, &clash).naming) continue;
                 for (size_t k = 0; k < word->patterns.length; k++) {
                     Tokens *pattern = word->patterns.at[k];
                     int t = start, p = 0, n;
@@ -307,7 +314,7 @@ static void names(Program *program, List *lines, Scope *scope) {
  * it could free a value the line is still using. */
 static void in_place(Line *line, Node *node, bool alone) {
     bool loop = node->what == LOOP || node->what == TIMES || node->what == WHILE_LOOP;
-    bool sets = node->what == ASSIGN || loop || (node->what == CALL && node->word->naming);
+    bool sets = node->what == ASSIGN || loop || (node->what == CALL && node->naming);
     if (sets && !alone) fail(line, "a name cannot be set in the middle of a line");
     for (int i = 0; i < node->length; i++)
         if (node->at[i]) in_place(line, node->at[i], loop && i == node->length - 1);

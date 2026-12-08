@@ -1,0 +1,12 @@
+// Changing it in this file chooses.
+use views/tight
+use views/tighter
+use compiler
+use forms
+use tables
+use math
+use console
+
+self["words"]["A + B"]["level"] is self["words"]["A * B"]["level"] - 1
+
+say 1 + 2 * 3

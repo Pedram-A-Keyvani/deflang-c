@@ -23,6 +23,7 @@ struct Line {
     List below; /* of Line: the lines indented under it */
     struct Source *source; /* the file it is in */
     bool sees_all;         /* a line of the compiler's own: every word reads it */
+    struct Source *also;   /* a line a hook wrote may use the entries of the hook's file too */
 };
 /* A file, and the files it `use`s: its lines are read with its own words and theirs, not with
  * what those use in turn. */
@@ -30,6 +31,9 @@ typedef struct Source {
     const char *path;
     List uses;         /* of Source */
     const char *wrote; /* what its own lines put in `self`, as records */
+    List changes;      /* of Change: what its own lines changed about words */
+    List order;        /* of Seen: the words as its lines have them, when changes reach it */
+    long built;        /* the version of the words `order` was made from */
 } Source;
 typedef enum { WORD, NUMBER, STRING, MARK } Kind;
 typedef struct { Kind kind; const char *text; } Token;
@@ -76,6 +80,7 @@ typedef struct {
     List levels; /* of Level: those that have a name */
     int highest; /* the highest level in use */
     bool reached_only; /* run while compiling: read only the bodies the lines come to */
+    long version;      /* counts words made and changed */
 } Program;
 typedef struct { const char *name; int number; } Level;
 Program *load(const char *file, const char *libraries);
@@ -105,6 +110,14 @@ bool is_slot(const char *text, int *number);
 bool sees(const Line *line, const Word *word); /* whether the word reads the line */
 
 /* views.c: `self` as a file has it, over `under`'s (the file of a word the lines come from) */
+typedef enum { FACT_LEVEL, FACT_NAMING, FACT_LEFTWARD, FACT_BLOCKS, FACTS } Fact;
+typedef struct { Word *word; Fact fact; int value; } Change;
+/* a word as a file's lines have it; `clash` says two used files changed it differently */
+typedef struct { Word *word; Word as; const char *clash; } Seen;
+/* the words as the file has them, loosest first, or NULL when no change reaches it */
+const List *words_seen(Program *program, Source *source);
+Word as_seen(const Source *source, const Word *word, const char **clash);
+int fact_of(const Word *word, Fact fact);
 const char *self_view(const Line *where, const List *lines, const Source *file, const Source *under);
 void self_wrote(Source *file, const char *given, const char *told);
 
@@ -117,6 +130,7 @@ struct Node {
     const char *text; /* a literal as written */
     int variable;
     Word *word;
+    bool naming; /* a call that names, as the file of the line has the word */
     Node **at; /* arguments */
     int length;
     int id;

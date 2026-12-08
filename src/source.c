@@ -34,7 +34,7 @@ List read_file(const char *path) {
         while (indent < got && buffer[indent] == ' ') indent++;
         if (indent == got || !strncmp(buffer + indent, "//", 2)) continue;
         Line *line = take(sizeof *line);
-        *line = (Line){path, copy(buffer + indent, got - indent), number, indent, {0}, NULL, false};
+        *line = (Line){path, copy(buffer + indent, got - indent), number, indent, {0}, NULL, false, NULL};
         if (buffer[indent] == '\t') fail(line, "indent with spaces");
         while (depth && open[depth - 1]->indent >= indent) depth--;
         List *beside = depth ? &open[depth - 1]->below : &top;

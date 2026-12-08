@@ -11,6 +11,10 @@ typedef struct Datum {
     const char *other; /* two used files set it differently: the second one */
 } Datum;
 
+static const char *short_name(const char *path) {
+    const char *slash = strrchr(path, '/');
+    return slash ? slash + 1 : path;
+}
 static Datum *datum(const char *name, const char *kind, const char *value, const char *from) {
     Datum *out = take(sizeof *out);
     *out = (Datum){name, kind, value, {0}, from, NULL};
@@ -103,7 +107,7 @@ static void settled(const Line *where, const Datum *in, const char *path, const 
         if (!at) continue;
         bool setting = at == text && !strncmp(at + strlen(chain), " is ", 4);
         if (d->other && !setting)
-            fail(where, "%s and %s set %s differently: set it in this file to choose", strrchr(d->from, '/') + 1, strrchr(d->other, '/') + 1, chain);
+            fail(where, "%s and %s set %s differently: set it in this file to choose", short_name(d->from), short_name(d->other), chain);
         if (table(d) && !d->other) settled(where, d, chain, text);
     }
 }
@@ -134,4 +138,54 @@ void self_wrote(Source *file, const char *given, const char *told) {
     Datum *own = parsed(file->wrote ? file->wrote : "", file->path);
     news(own, parsed(given, file->path), parsed(told, file->path));
     file->wrote = records_of(own);
+}
+
+/* ---- changes to words reach one step too: they are kept by the file that made them */
+int fact_of(const Word *word, Fact fact) {
+    return fact == FACT_LEVEL ? word->level : fact == FACT_NAMING ? word->naming : fact == FACT_LEFTWARD ? word->leftward : word->blocks;
+}
+static void set(Word *word, Fact fact, int value) {
+    if (fact == FACT_LEVEL) word->level = value;
+    else if (fact == FACT_NAMING) word->naming = value;
+    else if (fact == FACT_LEFTWARD) word->leftward = value;
+    else word->blocks = value;
+}
+Word as_seen(const Source *source, const Word *word, const char **clash) {
+    Word as = *word;
+    const Source *by[FACTS] = {0};
+    const char *clashed[FACTS] = {0};
+    for (size_t u = 0; u <= source->uses.length; u++) {
+        const Source *from = u < source->uses.length ? source->uses.at[u] : source; /* its own last */
+        for (size_t i = 0; i < from->changes.length; i++) {
+            const Change *change = from->changes.at[i];
+            if (change->word != word) continue;
+            Fact f = change->fact;
+            if (from == source) clashed[f] = NULL;
+            else if (by[f] && by[f] != from && fact_of(&as, f) != change->value)
+                clashed[f] = form("%s and %s", short_name(by[f]->path), short_name(from->path));
+            set(&as, f, change->value);
+            by[f] = from;
+        }
+    }
+    *clash = NULL;
+    for (int f = 0; f < FACTS; f++)
+        if (clashed[f]) *clash = clashed[f];
+    return as;
+}
+const List *words_seen(Program *program, Source *source) {
+    bool changed = source->changes.length;
+    for (size_t u = 0; u < source->uses.length; u++) changed |= ((Source *)source->uses.at[u])->changes.length > 0;
+    if (!changed) return NULL;
+    if (source->built == program->version) return &source->order;
+    source->order = (List){0};
+    for (size_t i = 0; i < program->words.length; i++) {
+        Seen *seen = take(sizeof *seen);
+        seen->word = program->words.at[i];
+        seen->as = as_seen(source, seen->word, &seen->clash);
+        push(&source->order, seen);
+        for (size_t at = source->order.length - 1; at && ((Seen *)source->order.at[at - 1])->as.level > seen->as.level; at--)
+            source->order.at[at] = source->order.at[at - 1], source->order.at[at - 1] = seen;
+    }
+    source->built = program->version;
+    return &source->order;
 }
