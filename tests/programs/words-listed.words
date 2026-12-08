@@ -1,0 +1,7 @@
+say VALUE                                    console.def:11  at actions
+give NAME                                    console.def:17  at actions
+wait COUNT times                             console.def:39  at actions
+wait COUNT                                   console.def:40  at actions
+area of SIDE                                 shapes.def:4  at values
+LOUD shouted                                 words-listed.def:6  at values
+LOUD yelled                                  words-listed.def:7  at values

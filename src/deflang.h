@@ -70,6 +70,7 @@ typedef struct {
     unsigned asks;   /* ASKS_KIND: yes when A0 is one of these kinds */
     int number;
     struct Body *body; /* for DEF */
+    List headers;  /* of Line: where each phrase is written */
 } Word;
 typedef struct {
     List words;  /* of Word, loosest first */
@@ -84,11 +85,14 @@ typedef struct {
     bool reached_only; /* run while compiling: read only the bodies the lines come to */
     long version;      /* counts words made and changed */
     List globals;      /* of Global */
+    struct Source *top; /* the file that was asked for */
 } Program;
 typedef struct { const char *name; int number; } Level;
 /* a name that words share while the app runs: one C variable */
 typedef struct { const char *name; struct Source *home; unsigned kinds; int number; bool set_by_words; } Global;
 Program *load(const char *file, const char *libraries);
+/* writes every phrase the file's lines are read with: tabbed for a tool, else to be read */
+void list_words(Program *program, bool tabbed);
 Program *load_all(const char *libraries); /* every library, to say which one a line wants */
 
 /* hooks: C that an entry (`language`, `modifier`, `statement`, `flag`) of a library runs while

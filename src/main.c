@@ -60,14 +60,18 @@ bool build_c(const char *c, const char *out, const char *flags) {
 }
 
 int main(int count, char **arguments) {
-    if (count < 3 || (strcmp(arguments[1], "run") && strcmp(arguments[1], "build") && strcmp(arguments[1], "c") && strcmp(arguments[1], "kinds"))) {
-        fputs("usage: deflang run|build|c|kinds PROGRAM [OUTPUT]\n", stderr);
+    if (count < 3 || (strcmp(arguments[1], "run") && strcmp(arguments[1], "build") && strcmp(arguments[1], "c") && strcmp(arguments[1], "kinds") && strcmp(arguments[1], "words"))) {
+        fputs("usage: deflang run|build|c|kinds PROGRAM [OUTPUT]\n       deflang words FILE [--tabs]\n", stderr);
         return 2;
     }
     const char *path = arguments[2];
     struct stat found;
     if (!stat(path, &found) && S_ISDIR(found.st_mode)) path = form("%s/main.def", path);
     Program *program = load(path, library());
+    if (!strcmp(arguments[1], "words")) {
+        list_words(program, count > 3 && !strcmp(arguments[3], "--tabs"));
+        return fflush(stdout) != 0;
+    }
     if (!strcmp(arguments[1], "kinds")) return fputs(report(work_out(program)), stdout) < 0;
     const char *c = translate(program);
     if (!strcmp(arguments[1], "c")) return fputs(c, stdout) < 0;

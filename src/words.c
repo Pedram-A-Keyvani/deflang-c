@@ -638,6 +638,7 @@ static Source *load_file(Loading *loading, const char *path, bool is_program) {
             open_language = language;
         }
         add_pattern(word, line, rest);
+        push(&word->headers, line);
         word->line = line;
         bool body = word->reads != BODY_NONE;
         if (body && !line->below.length) { open = word; continue; }
@@ -658,6 +659,28 @@ static Source *load_file(Loading *loading, const char *path, bool is_program) {
     return source;
 }
 
+void list_words(Program *program, bool tabbed) {
+    Line asking = {0};
+    asking.source = program->top;
+    for (size_t i = 0; i < program->words.length; i++) {
+        Word *word = program->words.at[i];
+        if (!sees(&asking, word)) continue;
+        const char *clash, *level = "";
+        Word as = as_seen(program->top, word, &clash);
+        for (size_t l = 0; l < program->levels.length; l++)
+            if (((Level *)program->levels.at[l])->number == as.level) level = ((Level *)program->levels.at[l])->name;
+        for (size_t k = 0; k < word->patterns.length; k++) {
+            const Line *header = word->headers.at[k];
+            const char *phrase = phrase_of(word, word->patterns.at[k]);
+            if (tabbed) printf("%s\t%s\t%d\t%s\n", phrase, header->source->path, header->number, level);
+            else {
+                const char *slash = strrchr(header->source->path, '/');
+                printf("%-44s %s:%d%s%s\n", phrase, slash ? slash + 1 : header->source->path, header->number, *level ? "  at " : "", level);
+            }
+        }
+    }
+}
+
 Program *load_all(const char *libraries) {
     Loading loading = {take(sizeof(Program)), libraries, {0}, {0}, {0}, 0, NULL};
     loading.program->libraries = libraries;
@@ -676,7 +699,7 @@ Program *load(const char *file, const char *libraries) {
     Loading loading = {take(sizeof(Program)), libraries, {0}, {0}, {0}, 0, NULL};
     loading.program->libraries = libraries;
     loading.program->state = loading.program->told = "";
-    load_file(&loading, file, true);
+    loading.program->top = load_file(&loading, file, true);
     loading.program->state = state_of(&loading, ((Source *)loading.loaded.at[0]), NULL);
     return loading.program;
 }
