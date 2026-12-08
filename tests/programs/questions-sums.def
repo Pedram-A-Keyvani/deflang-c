@@ -1,0 +1,13 @@
+// A yes-or-no question reads the whole sum or phrase before it.
+use forms
+use console
+use joined
+use math
+use comparison
+use text
+use kinds
+
+x is 5
+say x + 1 is a number
+say x * 2 is a whole number
+say x + 1 is a text
