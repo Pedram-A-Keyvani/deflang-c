@@ -1,0 +1,13 @@
+// A shared name is taken by asking for it; without that a name is local.
+use taking/b
+use taking/c
+use taking/d
+use a_var from taking/a
+use console
+
+say this_is_local
+say a_var
+say this_is_shared
+say this_is_shared
+say both_vars
+say a_var

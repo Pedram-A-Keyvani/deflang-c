@@ -15,9 +15,31 @@ static Node *node(What what, const char *text, int length) {
     n->at = take(length * sizeof *n->at);
     return n;
 }
-static int find(Scope *scope, const char *name) {
+Global *global_of(const Scope *scope, size_t n) {
+    return n < scope->globals.length ? scope->globals.at[n] : NULL;
+}
+/* the shared name the line's file declared, or took with `use NAME from FILE` */
+static Global *shared_as(Program *program, const Line *line, const char *name) {
+    for (size_t i = 0; i < program->globals.length; i++) {
+        Global *global = program->globals.at[i];
+        if (global->home == line->source && !strcmp(global->name, name)) return global;
+    }
+    for (size_t i = 0; i < line->source->takes.length; i++) {
+        const Take *taken = line->source->takes.at[i];
+        if (!strcmp(taken->name, name)) return taken->global;
+    }
+    return NULL;
+}
+static void name_it(Scope *scope, const char *name, Global *global) {
+    while (scope->globals.length < scope->names.length) push(&scope->globals, NULL);
+    push(&scope->names, (void *)name);
+    push(&scope->globals, global);
+}
+/* the variable of that name: what was given, else the shared one or the body's own, whichever
+ * the line's file means (the program's body also holds the first lines of libraries' shared names) */
+static int find(Scope *scope, const char *name, const Global *global) {
     for (size_t i = 0; i < scope->names.length; i++)
-        if (!strcmp(scope->names.at[i], name)) return i;
+        if (!strcmp(scope->names.at[i], name) && ((int)i < scope->parameters || global_of(scope, i) == global)) return i;
     return -1;
 }
 static bool is(Token token, const char *text) { return token.kind != STRING && !strcmp(token.text, text); }
@@ -31,6 +53,13 @@ static bool balanced(Reading *r, int from, int to) {
 
 
 static Node *expression(Reading *r, int from, int to);
+
+static int variable_of(Reading *r, const char *name) {
+    Global *global = shared_as(r->program, r->line, name);
+    int n = find(r->scope, name, global);
+    if (n < 0 && global) name_it(r->scope, name, global), n = r->scope->names.length - 1;
+    return n;
+}
 
 /* ---- tables written with brackets, and words that take words as written */
 static Word *word_like(Program *program, const Line *line, const char *phrase) {
@@ -56,9 +85,9 @@ static int bracket(Reading *r, int from, int to) {
 /* NAME[K][K]... as far as `to`: what is under the keys */
 static Node *indexed(Reading *r, int from, int to) {
     Token name = r->tokens.at[from];
-    if (name.kind != WORD || find(r->scope, name.text) < 0) return NULL;
+    if (name.kind != WORD || variable_of(r, name.text) < 0) return NULL;
     Node *value = node(VARIABLE, name.text, 0);
-    value->variable = find(r->scope, name.text);
+    value->variable = variable_of(r, name.text);
     for (int at = from + 1, end; at < to; at = end) {
         if ((end = bracket(r, at, to)) < 0) return NULL;
         Word *under = word_like(r->program, r->line, "A0 at A1");
@@ -178,7 +207,7 @@ static bool match(Reading *r, Word *word, Tokens *pattern, int p, int t, int to,
     bool name = n == 0 && word->naming;
     if (name) {
         if (found.kind != WORD) return false;
-        int variable = find(r->scope, found.text);
+        int variable = variable_of(r, found.text);
         if (variable < 0) return false;
         arguments[n] = node(VARIABLE, found.text, 0);
         arguments[n]->variable = variable;
@@ -246,9 +275,9 @@ static Node *simple(Reading *r, int from, int to) {
     if (to - from == 1) {
         if (token->kind == NUMBER) return node(strchr(token->text, '.') ? REAL : INTEGER, token->text, 0);
         if (token->kind == STRING) return node(STRING_VALUE, token->text, 0);
-        if (token->kind == WORD && find(r->scope, token->text) >= 0) {
+        if (token->kind == WORD && variable_of(r, token->text) >= 0) {
             Node *n = node(VARIABLE, token->text, 0);
-            n->variable = find(r->scope, token->text);
+            n->variable = variable_of(r, token->text);
             return n;
         }
     }
@@ -305,7 +334,9 @@ static void names(Program *program, List *lines, Scope *scope) {
                     if (p == pattern->length || t >= tokens.length || !is_slot(pattern->at[p].text, &n) || n || tokens.at[t].kind != WORD) continue;
                     const char *name = tokens.at[t].text;
                     bool followed = p + 1 == pattern->length ? t + 1 == tokens.length : t + 1 < tokens.length && is(tokens.at[t + 1], pattern->at[p + 1].text);
-                    if (followed && find(scope, name) < 0) push(&scope->names, (void *)name);
+                    if (!followed) continue;
+                    Global *global = shared_as(program, line, name);
+                    if (find(scope, name, global) < 0) name_it(scope, name, global);
                 }
             }
         }
@@ -355,8 +386,8 @@ static void missing(const Line *line, const Node *node, Text *needed) {
 
 /* reads the line again with every word of `program`, and says which files it took */
 static void wanted(Program *program, const Scope *scope, Line *line, Text *needed) {
-    Scope more = {{0}, scope->parameters};
-    for (size_t i = 0; i < scope->names.length; i++) push(&more.names, scope->names.at[i]);
+    Scope more = {{0}, scope->parameters, {0}};
+    for (size_t i = 0; i < scope->names.length; i++) name_it(&more, scope->names.at[i], global_of(scope, i));
     Line alone = *line;
     alone.below = (List){0};
     List one = {0};
@@ -381,6 +412,16 @@ static List statements(Program *program, List *lines, Scope *scope) {
             wanted(program, scope, line, &needed);
             if (!needed.length) wanted(load_all(program->libraries), scope, line, &needed);
             if (needed.length) fail(line, "cannot read this line without %s", needed.at);
+            for (int t = 0; t < r.tokens.length; t++) /* a name a used file shares, not taken here */
+                for (size_t g = 0; g < program->globals.length; g++) {
+                    const Global *global = program->globals.at[g];
+                    if (strcmp(global->name, r.tokens.at[t].text) || find(scope, global->name, NULL) >= 0) continue;
+                    for (size_t u = 0; u < line->source->uses.length; u++) {
+                        if (line->source->uses.at[u] != global->home) continue;
+                        const char *file = strrchr(global->home->path, '/') + 1;
+                        fail(line, "cannot read this line without `use %s from %.*s`", global->name, (int)(strlen(file) - 4), file);
+                    }
+                }
             bool meant = reaching(line->text, "self") || reaching(line->text, "kernel");
             for (size_t u = 0; u < line->source->uses.length; u++) meant |= reaching(line->text, ((Source *)line->source->uses.at[u])->kernel) != NULL;
             if (!line->source->kernel && meant)

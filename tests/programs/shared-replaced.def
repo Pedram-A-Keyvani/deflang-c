@@ -1,0 +1,22 @@
+// A word the line calls replaces a shared value the line has already read.
+use languages
+use statements
+use forms
+use console
+use math
+use lists
+use joined
+use tables
+
+shared items is ["x", "y"]
+shared word is "old " 1
+
+def start over
+    items is ["z"]
+    word is "new " 2
+    "done"
+
+say word " / " start over " / " word
+say items joined with (start over)
+for each item in items
+    say item " " start over

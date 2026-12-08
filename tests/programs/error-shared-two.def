@@ -1,0 +1,6 @@
+// One name taken from two files.
+use visits from views/counter
+use visits from views/other
+use console
+
+say visits

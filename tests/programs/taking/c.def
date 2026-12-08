@@ -1,0 +1,8 @@
+use languages
+use forms
+use math
+use a_var from a
+
+def this_is_shared
+    a_var is a_var + 4
+    a_var

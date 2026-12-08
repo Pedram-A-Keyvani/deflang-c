@@ -1,0 +1,10 @@
+use languages
+use statements
+use forms
+use math
+
+shared visits is 100
+
+def visit
+    visits is visits + 1
+    visits

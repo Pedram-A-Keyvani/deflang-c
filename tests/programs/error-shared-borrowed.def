@@ -1,0 +1,5 @@
+// What a file took is not passed on.
+use taking/c
+use console
+
+say a_var

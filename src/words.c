@@ -281,6 +281,35 @@ static void use(Loading *loading, Line *line, const char *name) {
     const char *slash = strrchr(line->file, '/');
     const char *here = slash ? copy(line->file, slash - line->file) : ".";
     const char *places[] = {here, loading->libraries};
+    /* `use NAME from FILE`, `use NAME as OTHER from FILE`: one shared name of the file, no words */
+    const char *from = strstr(name, " from ");
+    if (from) {
+        Tokens said = tokens_of(line, copy(name, from - name));
+        bool renamed = said.length == 3 && !strcmp(said.at[1].text, "as");
+        if (said.length != 1 && !renamed) fail(line, "write `use NAME from FILE` or `use NAME as OTHER from FILE`");
+        const char *wanted = said.at[0].text, *as = said.at[renamed ? 2 : 0].text, *file = from + strlen(" from ");
+        for (int i = 0; i < 2; i++) {
+            const char *path = form("%s/%s.def", places[i], file);
+            if (!strcmp(path, line->file) || access(path, R_OK)) continue;
+            Source *source = load_file(loading, path, false);
+            Global *found = NULL;
+            for (size_t g = 0; g < loading->program->globals.length; g++) {
+                Global *global = loading->program->globals.at[g];
+                if (global->home == source && !strcmp(global->name, wanted)) found = global;
+                if (global->home == line->source && !strcmp(global->name, as)) fail(line, "this file shares a `%s` already: write `use %s as OTHER from %s`", as, wanted, file);
+            }
+            if (!found) fail(line, "%s shares no `%s`", file, wanted);
+            for (size_t t = 0; t < line->source->takes.length; t++) {
+                const Take *taken = line->source->takes.at[t];
+                if (!strcmp(taken->name, as) && taken->global != found) fail(line, "`%s` is taken already: write `use %s as OTHER from %s`", as, wanted, file);
+            }
+            Take *made = take(sizeof *made);
+            *made = (Take){as, found};
+            push(&line->source->takes, made);
+            return;
+        }
+        fail(line, "there is no library %s", file);
+    }
     /* `use kernel`, `use kernel as NAME`: the file reaches the kernel by that name */
     const char *called;
     bool bare = !strcmp(name, "kernel");

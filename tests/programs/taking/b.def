@@ -1,0 +1,6 @@
+use languages
+use forms
+
+def this_is_local
+    a_var is 1
+    a_var

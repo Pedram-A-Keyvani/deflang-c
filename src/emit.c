@@ -6,7 +6,7 @@
 #include <string.h>
 #include <errno.h>
 
-typedef struct { Program *program; Types *types; Instance *instance; Text out, fixed, setup; Line *line; int next, site, texts; bool through; } Writer;
+typedef struct { Program *program; Types *types; Instance *instance; Text out, fixed, setup; Line *line; int next, site, texts; bool through; bool calls; /* the line being written calls a def-lang word */ } Writer;
 typedef struct { const char *name; bool owned; Kinds kinds; } Value;
 
 static bool plain(Kinds kinds) { return kinds == INT || kinds == FLOAT || kinds == BOOL; }
@@ -65,7 +65,29 @@ static Value text(Writer *w, const char *written) {
     return (Value){form("text%d", n), false, TEXT};
 }
 
-static Kinds variable_kinds(Writer *w, int n) { return w->instance->variables[n]; }
+/* marks the shared names that a word's lines can set: a line that calls one must hold what it reads */
+static void set_by(const Scope *scope, List *statements);
+static void set_in(const Scope *scope, Node *node) {
+    if (!node) return;
+    if (node->what == ASSIGN || node->what == LOOP || (node->what == CALL && node->naming)) {
+        Global *global = global_of(scope, node->at[0]->variable);
+        if (global) global->set_by_words = true;
+    }
+    for (int i = 0; i < node->length; i++) set_in(scope, node->at[i]);
+    set_by(scope, &node->block);
+}
+static void set_by(const Scope *scope, List *statements) {
+    for (size_t i = 0; i < statements->length; i++) {
+        Statement *s = statements->at[i];
+        set_in(scope, s->node);
+        set_by(scope, &s->block);
+    }
+}
+
+static Kinds variable_kinds(Writer *w, int n) {
+    Global *global = global_of(&w->instance->body->scope, n);
+    return global ? global->kinds : w->instance->variables[n];
+}
 static Value emit(Writer *w, Node *node, bool ranges);
 static void block(Writer *w, List *statements, Kinds result);
 
@@ -247,6 +269,9 @@ static Value emit(Writer *w, Node *node, bool ranges) {
             if (plain(held_as)) add(&w->out, "if (!has%d) dl_error(%s, \"%%s is not set yet\", %s);\n", n, site(w), quoted(node->text));
             else add(&w->out, "dl_need(v%d, %s, %s);\n", n, site(w), quoted(node->text));
         }
+        /* a word the line calls may set a shared name: the line holds on to what it read */
+        const Global *global = global_of(&w->instance->body->scope, n);
+        if (global && global->set_by_words && w->calls && !plain(held_as)) return fresh(w, held_as, form("dl_keep(v%d)", n));
         return (Value){form("v%d", n), false, held_as};
     }
     case LIST_VALUE: {
@@ -324,6 +349,7 @@ static void block(Writer *w, List *statements, Kinds result) {
     for (size_t i = 0; i < statements->length; i++) {
         Statement *s = statements->at[i];
         w->line = s->line;
+        w->calls = calls_def(s->node);
         add(&w->out, "{\n");
         Value value = emit(w, s->node, false);
         if (s->question) {
@@ -347,6 +373,11 @@ static void declare(Writer *w) {
     Scope *scope = &w->instance->body->scope;
     for (size_t n = scope->parameters; n < scope->names.length; n++) {
         Kinds kinds = variable_kinds(w, n);
+        Global *global = global_of(scope, n);
+        if (global) { /* the body's variable is the shared one */
+            add(&w->out, "#define v%zu g%d\n#define has%zu has_g%d\n", n, global->number, n, global->number);
+            continue;
+        }
         if (plain(kinds)) add(&w->out, "%s v%zu = 0; bool has%zu = false;\n", held(kinds), n, n);
         else add(&w->out, "dl_value v%zu = dl_unset();\n", n);
     }
@@ -354,7 +385,12 @@ static void declare(Writer *w) {
 static void drop_all(Writer *w) {
     Scope *scope = &w->instance->body->scope;
     for (size_t n = scope->parameters; n < scope->names.length; n++)
-        if (!plain(variable_kinds(w, n))) add(&w->out, "dl_drop(v%zu);\n", n);
+        if (!global_of(scope, n) && !plain(variable_kinds(w, n))) add(&w->out, "dl_drop(v%zu);\n", n);
+}
+static void undeclare(Writer *w) {
+    Scope *scope = &w->instance->body->scope;
+    for (size_t n = scope->parameters; n < scope->names.length; n++)
+        if (global_of(scope, n)) add(&w->out, "#undef v%zu\n#undef has%zu\n", n, n);
 }
 static const char *signature(Writer *w, Instance *instance) {
     Text out = {0};
@@ -377,6 +413,7 @@ static void define(Writer *w, Instance *instance) {
     block(w, &instance->body->lines, result);
     drop_all(w);
     add(&w->out, "return result;\n}\n");
+    undeclare(w);
     w->through = false;
 }
 
@@ -463,11 +500,24 @@ char *translate(Program *program) {
     Text natives = w.out;
     w.out = (Text){0};
     size_t found = w.types->instances.length;
+    for (size_t i = 1; i < found; i++) {
+        Instance *instance = w.types->instances.at[i];
+        set_by(&instance->body->scope, &instance->body->lines);
+    }
+    for (size_t i = 0; i < program->globals.length; i++) {
+        Global *global = program->globals.at[i];
+        if (plain(global->kinds)) add(&w.out, "static %s g%d; static bool has_g%d;\n", held(global->kinds), global->number, global->number);
+        else add(&w.out, "static dl_value g%d;\n", global->number);
+    }
     for (size_t i = 1; i < found; i++) add(&w.out, "%s;\n", signature(&w, w.types->instances.at[i]));
     for (size_t i = 1; i < found; i++) define(&w, w.types->instances.at[i]);
     if (w.types->instances.length != found) fail(NULL, "the compiler found a call it had not worked out");
     w.instance = w.types->instances.at[0], w.next = 0;
     add(&w.out, "static void program(void) {\n");
+    for (size_t i = 0; i < program->globals.length; i++) {
+        Global *global = program->globals.at[i];
+        if (!plain(global->kinds)) add(&w.out, "g%d = dl_unset();\n", global->number);
+    }
     declare(&w);
     List *body = &w.instance->body->lines;
     for (size_t i = 0; i < body->length; i++) {
@@ -478,6 +528,11 @@ char *translate(Program *program) {
         add(&w.out, "dl_result(result);\ndl_drop(result);\n}\n");
     }
     drop_all(&w);
+    for (size_t i = 0; i < program->globals.length; i++) {
+        Global *global = program->globals.at[i];
+        if (!plain(global->kinds)) add(&w.out, "dl_drop(g%d);\n", global->number);
+    }
+    undeclare(&w);
     add(&w.out, "}\n");
     Text all = {0};
     add(&all, "%s%s#line 1 \"words\"\n%s#line 1 \"program\"\n%sint main(void) {\n%sreturn dl_run(program);\n}\n", head.at, w.fixed.at ? w.fixed.at : "", natives.at ? natives.at : "", w.out.at, w.setup.at ? w.setup.at : "");

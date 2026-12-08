@@ -32,6 +32,7 @@ typedef struct Source {
     List uses;         /* of Source */
     const char *kernel; /* what its lines call the kernel, after `use kernel`, or NULL */
     const char *wrote; /* what its own lines put in the kernel's tables, as records */
+    List takes;        /* of Take: the shared names it took, `use NAME from FILE` */
     List changes;      /* of Change: what its own lines changed about words */
     List order;        /* of Seen: the words as its lines have them, when changes reach it */
     long built;        /* the version of the words `order` was made from */
@@ -82,8 +83,11 @@ typedef struct {
     int highest; /* the highest level in use */
     bool reached_only; /* run while compiling: read only the bodies the lines come to */
     long version;      /* counts words made and changed */
+    List globals;      /* of Global */
 } Program;
 typedef struct { const char *name; int number; } Level;
+/* a name that words share while the app runs: one C variable */
+typedef struct { const char *name; struct Source *home; unsigned kinds; int number; bool set_by_words; } Global;
 Program *load(const char *file, const char *libraries);
 Program *load_all(const char *libraries); /* every library, to say which one a line wants */
 
@@ -125,7 +129,9 @@ const char *self_view(const Line *where, const List *lines, const Source *file, 
 void self_wrote(Source *file, const char *given, const char *told);
 
 /* read.c */
-typedef struct { List names; int parameters; } Scope;
+typedef struct { List names; int parameters; List globals; /* of Global, or NULL, for each name */ } Scope;
+typedef struct { const char *name; Global *global; } Take; /* a shared name, as a file calls it */
+Global *global_of(const Scope *scope, size_t n); /* the shared name that a variable is, or NULL */
 typedef enum { INTEGER, REAL, STRING_VALUE, VARIABLE, LIST_VALUE, CALL, ASSIGN, PICK, LOOP, TIMES, WHILE_LOOP } What;
 typedef struct Node Node;
 struct Node {

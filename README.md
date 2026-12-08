@@ -69,6 +69,32 @@ A C body borrows what it is given, and what it returns is the caller's: use
 `dl_keep` to return something it was given. `where` says which line used the word,
 for `dl_error(where, ...)`. A `cshared` block holds C that words share.
 
+### Shared names
+
+A name belongs to the body that sets it. For data that words share while the app runs, declare it
+once with `shared` (from `statements`):
+
+```
+use statements
+
+shared total is 0
+
+def count ONE
+    total is total + ONE
+```
+
+`total` is the same variable in all of this file's words and lines. Another file gets it only by
+asking, and `use` of the file alone does not:
+
+```
+use total from counter               // `total` here is counter's
+use total as visits from counter     // or under a name of your own
+```
+
+That takes the one name, not the file's words, and is not passed on. Without it, a `total` set in a
+word is that word's own. What was given to a word hides a shared name. Data fixed when the program is written is better kept in the
+kernel, which is looked up while compiling.
+
 ### What a file can see
 
 A file's lines are read with the words it defines and the words of the files it `use`s, **not**

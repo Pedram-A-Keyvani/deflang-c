@@ -1,0 +1,2 @@
+error-shared-borrowed.def, line 5: cannot read this line: no word fits it, or it uses a name that is never set
+    say a_var

@@ -34,6 +34,12 @@ int version_for(const Word *word, const Kinds *given, bool *certain) {
     return -1;
 }
 /* every version a call can reach gives what it gives */
+/* what a variable can hold: a shared one, whatever any body puts in it */
+static Kinds *variable(Instance *instance, size_t n) {
+    Global *global = global_of(&instance->body->scope, n);
+    return global ? &global->kinds : &instance->variables[n];
+}
+
 /* the body of a word, or of the program when `word` is NULL */
 static void read_one(Program *program, Word *word, Body *body) {
     for (int n = 0; word && n < word->takes; n++) push(&body->scope.names, (void *)word->names[n]);
@@ -128,13 +134,13 @@ static Kinds expression(Types *types, Instance *instance, Node *node, bool range
     case INTEGER: kinds = INT; break;
     case REAL: kinds = FLOAT; break;
     case STRING_VALUE: kinds = TEXT; break;
-    case VARIABLE: kinds = instance->variables[node->variable]; break;
+    case VARIABLE: kinds = *variable(instance, node->variable); break;
     case LIST_VALUE:
         for (int i = 0; i < node->length; i++) expression(types, instance, node->at[i], false);
         kinds = LIST;
         break;
     case ASSIGN:
-        more(types, &instance->variables[node->at[0]->variable], expression(types, instance, node->at[1], false));
+        more(types, variable(instance, node->at[0]->variable), expression(types, instance, node->at[1], false));
         kinds = NOTHING;
         break;
     case PICK: { /* a part that can never be chosen gives nothing, and is not written */
@@ -149,7 +155,7 @@ static Kinds expression(Types *types, Instance *instance, Node *node, bool range
         if (items & RANGE) item |= INT;
         if (items & (TEXT | TABLE)) item |= TEXT;
         if (items & LIST) item |= ANY; /* what lists hold is not followed */
-        more(types, &instance->variables[node->at[0]->variable], item);
+        more(types, variable(instance, node->at[0]->variable), item);
         if (node->length > 2 && node->at[2]) expression(types, instance, node->at[2], false);
         statements(types, instance, &node->block, 0);
         kinds = NOTHING;
@@ -183,7 +189,7 @@ static Kinds expression(Types *types, Instance *instance, Node *node, bool range
         }
         if (!ranges) kinds = listed(kinds);
         if (node->naming) {
-            more(types, &instance->variables[node->at[0]->variable], listed(kinds));
+            more(types, variable(instance, node->at[0]->variable), listed(kinds));
             kinds = NOTHING;
         }
         break;
@@ -265,7 +271,7 @@ char *report(const Types *types) {
             add(&out, "  gives %s\n", instance->result ? named(instance->result) : "never");
         }
         for (size_t n = scope->parameters; n < scope->names.length; n++)
-            add(&out, "    %s: %s\n", (char *)scope->names.at[n], named(instance->variables[n]));
+            add(&out, "    %s: %s\n", (char *)scope->names.at[n], named(*variable(instance, n)));
     }
     return out.at;
 }

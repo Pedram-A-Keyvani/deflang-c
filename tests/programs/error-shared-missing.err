@@ -1,0 +1,2 @@
+error-shared-missing.def, line 2: views/counter shares no `nothing`
+    use nothing from views/counter

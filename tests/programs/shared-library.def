@@ -1,0 +1,17 @@
+// A library's shared name: its words and the files that use it have the same one.
+use views/counter
+use visits from views/counter
+use forms
+use console
+use math
+use languages
+
+say visit
+say visits
+visits is 5
+say visit
+
+def doubled VISITS
+    VISITS * 2
+
+say doubled 4
