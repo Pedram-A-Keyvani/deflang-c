@@ -171,12 +171,23 @@ static size_t slot(dl_table t, dl_text name) { /* where `name` is, or the empty 
         i = (i + 1) & (t->slot_count - 1);
     }
 }
+/* a name is often looked at and then set (`has`, `at`, `put`): the one found last needs no search */
+static bool again(dl_table t, dl_text name) { return t->last < t->length && t->keys[t->last] == name; }
 const dl_value *dl_table_find(dl_table t, dl_text name) {
+    if (again(t, name)) return &t->values[t->last];
     if (!t->slot_count) return NULL;
     uint32_t n = t->slots[slot(t, name)];
-    return n ? &t->values[n - 1] : NULL;
+    if (!n) return NULL;
+    t->last = n - 1;
+    return &t->values[t->last];
 }
 void dl_table_set(dl_table t, dl_text name, dl_value value) {
+    if (again(t, name)) {
+        dl_value old = t->values[t->last];
+        t->values[t->last] = value;
+        dl_drop(old);
+        return;
+    }
     if (t->length + 1 >= t->slot_count / 2) {
         if (t->length >= UINT32_MAX / 4) dl_error(NULL, "out of memory");
         t->slot_count = t->slot_count ? t->slot_count * 2 : 16;

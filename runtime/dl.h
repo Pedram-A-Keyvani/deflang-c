@@ -23,7 +23,7 @@ typedef __typeof__(((dl_value *)0)->as) dl_payload;
 /* While every item is of one kind, `kind` is that tag and only the payloads are kept;
  * otherwise `kind` is DL_MIXED and whole values are. */
 struct dl_list_object { size_t count, length, room; uint64_t kind; union { dl_payload *same; dl_value *mixed; void *any; } items; };
-struct dl_table_object { size_t count, length, room, slot_count; dl_text *keys; dl_value *values; uint32_t *slots; };
+struct dl_table_object { size_t count, length, room, slot_count; dl_text *keys; dl_value *values; uint32_t *slots; size_t last; /* the place of the name found last */ };
 struct dl_span_object { size_t count; int64_t first, last; };
 typedef struct { const char *file; int line; const char *text; int library; } dl_site; /* where an error happened; a library's own line says so */
 
