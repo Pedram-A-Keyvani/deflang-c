@@ -26,7 +26,11 @@ struct Line {
 };
 /* A file, and the files it `use`s: its lines are read with its own words and theirs, not with
  * what those use in turn. */
-typedef struct Source { const char *path; List uses; /* of Source */ } Source;
+typedef struct Source {
+    const char *path;
+    List uses;         /* of Source */
+    const char *wrote; /* what its own lines put in `self`, as records */
+} Source;
 typedef enum { WORD, NUMBER, STRING, MARK } Kind;
 typedef struct { Kind kind; const char *text; } Token;
 typedef struct { Token *at; int length; } Tokens;
@@ -65,13 +69,13 @@ typedef struct {
     List words;  /* of Word, loosest first */
     List shared; /* of Line: C that a library's words share */
     List main;   /* of Line: the program's own lines */
-    const char *data;  /* the sections of `self` that are the libraries' own, as records */
     const char *state; /* the sections that are the kernel's: words, entries */
     const char *told;  /* `self` as the last run while compiling gave it back */
     List made;   /* of Word: words made for one use of a word that takes words as written */
     const char *libraries; /* the folder of the standard libraries */
     List levels; /* of Level: those that have a name */
     int highest; /* the highest level in use */
+    bool reached_only; /* run while compiling: read only the bodies the lines come to */
 } Program;
 typedef struct { const char *name; int number; } Level;
 Program *load(const char *file, const char *libraries);
@@ -99,6 +103,10 @@ void *plugin_function(void *plugin, const char *name);
 const char *kernel_home(void);          /* main.c: the folder with src/ and runtime/ */
 bool is_slot(const char *text, int *number);
 bool sees(const Line *line, const Word *word); /* whether the word reads the line */
+
+/* views.c: `self` as a file has it, over `under`'s (the file of a word the lines come from) */
+const char *self_view(const Line *where, const List *lines, const Source *file, const Source *under);
+void self_wrote(Source *file, const char *given, const char *told);
 
 /* read.c */
 typedef struct { List names; int parameters; } Scope;

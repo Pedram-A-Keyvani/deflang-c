@@ -1,0 +1,5 @@
+use compiler
+use forms
+use tables
+
+self["rate"] is 9

@@ -1,0 +1,9 @@
+// A line that reads a value two used files set differently has no answer.
+use views/rate5
+use views/rate9
+use compiler
+use console
+use forms
+use tables
+
+self["x"] is self["rate"]

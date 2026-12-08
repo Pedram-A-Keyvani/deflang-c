@@ -1,0 +1,11 @@
+// The library keeps its own values in its own lines.
+use views/units
+use compiler
+use console
+use forms
+use tables
+
+self["units"]["km"] is 999
+
+say 1 km in metres
+say a kilometre

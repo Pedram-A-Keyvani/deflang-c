@@ -192,6 +192,12 @@ An abbreviation is in capitals too, so say that it is part of the phrase:
 
 A program or library that speaks of `self` writes `use compiler` first.
 
+**Your own keys reach one step, like words.** A file sees what it wrote, and what the files it
+`use`s wrote themselves, not what those borrowed. A word that runs while compiling also sees the
+`self` of the line that uses it, and that wins: you can add to a library's values, or replace them,
+for your own lines only. If two used files set one value differently, reading it is an error;
+setting it in your file chooses. (`self["words"]` and the entries are still shared.)
+
 | In `self` | What it is | Changing it |
 |---|---|---|
 | `["words"][PHRASE]` | every word: `level`, `naming`, `leftward`, `blocks`, `language` | changes the first four |

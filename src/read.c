@@ -102,7 +102,10 @@ static const char *looked_up(Reading *r, const Word *word, Node **arguments, con
             if (word->written & 1u << n) asked = hook_substitute(asked, 0, word->names[n], form("\"%s\"", arguments[n]->text));
         List lines = {0};
         push(&lines, line_of(r->line, form("say (%s) as json", asked->text))); /* a number stays a number, a text is quoted */
-        const char *said = compile_time(r->program, r->line, lines, form("%s%s", r->program->state, r->program->data));
+        List reads = {0};
+        push(&reads, asked);
+        const char *view = self_view(r->line, &reads, r->line->source, word->line->source);
+        const char *said = compile_time(r->program, r->line, lines, form("%s%s", r->program->state, view));
         size_t length = strlen(said);
         while (length && said[length - 1] == '\n') length--;
         const char *value = copy(said, length);
@@ -129,7 +132,7 @@ static Line *filled(Reading *r, const Word *word, Node **arguments, const Line *
 static Word *made_for(Reading *r, Word *word, Node **arguments) {
     if (word->does != DEF || !is_template(word)) return word;
     Text values = {0};
-    add(&values, "%d", word->number);
+    add(&values, "%d %s", word->number, r->line->source->path); /* each file has its own `self` */
     for (int n = 0; n < word->takes; n++)
         if (word->written & 1u << n) add(&values, " %s", arguments[n]->text);
     for (size_t i = 0; i < r->program->made.length; i++)

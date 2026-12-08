@@ -34,6 +34,15 @@ int version_for(const Word *word, const Kinds *given, bool *certain) {
     return -1;
 }
 /* every version a call can reach gives what it gives */
+/* the body of a word, or of the program when `word` is NULL */
+static void read_one(Program *program, Word *word, Body *body) {
+    for (int n = 0; word && n < word->takes; n++) push(&body->scope.names, (void *)word->names[n]);
+    body->scope.parameters = word ? word->takes : 0;
+    body->first = node_count() + 1;
+    body->lines = read_body(program, word ? &word->line->below : &program->main, &body->scope);
+    body->last = node_count();
+}
+
 static Kinds given_back(const Word *word, const Kinds *given) {
     Kinds result = 0;
     for (size_t k = 0; k < word->versions.length; k++) {
@@ -71,6 +80,7 @@ Instance *instance_for(Types *types, Word *word, const Kinds *given) {
         if (instance->word == word && !memcmp(instance->given, given, word->takes * sizeof *given)) return instance;
     }
     Instance *instance = take(sizeof *instance);
+    if (!word->body) read_one(types->program, word, word->body = take(sizeof(Body)));
     instance->word = word, instance->body = word->body, instance->number = types->instances.length;
     instance->given = take(word->takes * sizeof *given);
     memcpy(instance->given, given, word->takes * sizeof *given);
@@ -215,12 +225,8 @@ Types *work_out(Program *program) {
         Word *word = i < program->words.length ? program->words.at[i] : i > program->words.length ? program->made.at[i - program->words.length - 1] : NULL;
         if (word && word->does != DEF) continue;
         if (word && i < program->words.length && is_template(word)) continue; /* only what is made of it is read */
-        Body *body = word ? (word->body = take(sizeof(Body))) : main->body;
-        for (int n = 0; word && n < word->takes; n++) push(&body->scope.names, (void *)word->names[n]);
-        body->scope.parameters = word ? word->takes : 0;
-        body->first = node_count() + 1;
-        body->lines = read_body(program, word ? &word->line->below : &program->main, &body->scope);
-        body->last = node_count();
+        if (word && program->reached_only) continue; /* read when first called */
+        read_one(program, word, word ? (word->body = take(sizeof(Body))) : main->body);
     }
     main->variables = take(main->body->scope.names.length * sizeof(Kinds));
     main->nodes = take((main->body->last - main->body->first + 1) * sizeof(Kinds));

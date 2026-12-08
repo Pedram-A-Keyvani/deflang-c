@@ -1,0 +1,15 @@
+// Setting it in this file chooses.
+use views/rate5
+use views/rate9
+use compiler
+use console
+use forms
+use tables
+use languages
+
+self["rate"] is 7
+
+def current (NAME as written)
+    self[NAME]
+
+say current rate

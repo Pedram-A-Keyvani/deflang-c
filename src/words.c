@@ -376,7 +376,7 @@ static Entry *entry_named(Loading *loading, const char *kind, const char *name) 
     return NULL;
 }
 /* takes back what was told: the kernel's sections change the language, the rest is kept */
-static void take_back(Loading *loading, const Line *where, Word *definition) {
+static void take_back(Loading *loading, const Line *where, const char *given, Word *definition) {
     Program *program = loading->program;
     Text data = {0};
     add(&data, "%s", "");
@@ -419,7 +419,7 @@ static void take_back(Loading *loading, const Line *where, Word *definition) {
             push(&loading->entries, entry);
         }
     }
-    program->data = data.at;
+    self_wrote(where->source, given, data.at);
     sort_words(program);
 }
 static void run_self(Loading *loading, const Line *where, List lines, Word *definition) {
@@ -429,10 +429,13 @@ static void run_self(Loading *loading, const Line *where, List lines, Word *defi
         can |= !strcmp(phrase_of(word, word->patterns.at[0]), "tell the compiler STATE") && sees(where, word);
     }
     if (!can) fail(where, "to speak of self, write `use compiler` before this");
+    /* a modifier's lines are its own file's, run for the file it is written in */
+    const Source *home = lines.length ? ((Line *)lines.at[0])->source : NULL;
+    const char *given = self_view(where, &lines, where->source, home);
     push(&lines, line_of(where, "tell the compiler self"));
-    const char *said = compile_time(loading->program, where, lines, form("%s%s", state_of(loading, definition), loading->program->data));
+    const char *said = compile_time(loading->program, where, lines, form("%s%s", state_of(loading, definition), given));
     fputs(said, stderr); /* what the lines said, while compiling */
-    take_back(loading, where, definition);
+    take_back(loading, where, given, definition);
 }
 
 static Source *load_file(Loading *loading, const char *path, bool is_program) {
@@ -561,7 +564,7 @@ static Source *load_file(Loading *loading, const char *path, bool is_program) {
 Program *load_all(const char *libraries) {
     Loading loading = {take(sizeof(Program)), libraries, {0}, {0}, {0}, 0, NULL};
     loading.program->libraries = libraries;
-    loading.program->data = loading.program->state = loading.program->told = "";
+    loading.program->state = loading.program->told = "";
     struct dirent **found;
     int count = scandir(libraries, &found, NULL, alphasort);
     for (int i = 0; i < count; i++) {
@@ -575,7 +578,7 @@ Program *load_all(const char *libraries) {
 Program *load(const char *file, const char *libraries) {
     Loading loading = {take(sizeof(Program)), libraries, {0}, {0}, {0}, 0, NULL};
     loading.program->libraries = libraries;
-    loading.program->data = loading.program->state = loading.program->told = "";
+    loading.program->state = loading.program->told = "";
     load_file(&loading, file, true);
     loading.program->state = state_of(&loading, NULL);
     return loading.program;

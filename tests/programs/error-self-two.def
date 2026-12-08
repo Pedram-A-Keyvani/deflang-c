@@ -1,0 +1,13 @@
+// Two used files set one value differently.
+use views/rate5
+use views/rate9
+use compiler
+use console
+use forms
+use tables
+use languages
+
+def current (NAME as written)
+    self[NAME]
+
+say current rate

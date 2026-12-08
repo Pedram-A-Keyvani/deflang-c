@@ -10,6 +10,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#define DEEPEST_RUN 8
+
 Line *line_of(const Line *where, const char *text) {
     Line *line = take(sizeof *line);
     *line = (Line){where->file, text, where->number, 0, {0}, where->source, true};
@@ -40,6 +42,9 @@ const char *compile_time(Program *program, const Line *where, List lines, const 
     List all = {0};
     push(&all, line_of(where, "self is the language as it is"));
     for (size_t i = 0; i < lines.length; i++) push(&all, lines.at[i]);
+    /* every run while compiling is a copy of the compiler: never let them nest without end */
+    static int deep; /* a copy inherits it */
+    if (deep == DEEPEST_RUN) fail(where, "this runs def-lang while compiling, inside itself, without end");
     int pipes[2];
     fflush(NULL);
     if (pipe(pipes)) fail(where, "cannot run this while compiling");
@@ -47,7 +52,9 @@ const char *compile_time(Program *program, const Line *where, List lines, const 
     if (child < 0) fail(where, "cannot run this while compiling");
     if (!child) {
         close(pipes[0]);
+        deep++;
         program->main = all;
+        program->reached_only = true;
         program->made = (List){0};
         for (size_t i = 0; i < program->words.length; i++) ((Word *)program->words.at[i])->body = NULL;
         const char *c = translate(program);

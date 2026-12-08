@@ -1,0 +1,14 @@
+use languages
+use compiler
+use forms
+use tables
+use math
+
+self["units"] is a new table
+self["units"]["km"] is 1000
+
+def AMOUNT (UNIT as written) in metres
+    AMOUNT * self["units"][UNIT]
+
+def a kilometre
+    1 km in metres
