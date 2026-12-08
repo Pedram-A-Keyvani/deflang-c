@@ -69,6 +69,17 @@ A C body borrows what it is given, and what it returns is the caller's: use
 `dl_keep` to return something it was given. `where` says which line used the word,
 for `dl_error(where, ...)`. A `cshared` block holds C that words share.
 
+### What a file can see
+
+A file's lines are read with the words it defines and the words of the files it `use`s, **not**
+with what those use in turn. If `shapes.def` uses `math`, a program that uses `shapes` gets its
+words, and still has to `use math` before writing `2 * 3`. A library's lines are likewise read
+with its own words, whatever the program loads. A line that wants a word from elsewhere says
+which: ``cannot read this line without `use math` ``.
+
+The words a library is *written* with (`def`, `machine`, `beside`, ...) and level names are still
+shared by every file.
+
 ### Which word reads a line
 
 A line is split by its loosest word first. A word says how loose it is by naming its **level**,

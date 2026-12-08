@@ -1,0 +1,5 @@
+use languages
+use math
+
+def area of SIDE
+    SIDE * SIDE

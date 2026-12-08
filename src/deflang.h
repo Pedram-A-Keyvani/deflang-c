@@ -21,7 +21,12 @@ struct Line {
     const char *file, *text; /* the text without its indentation */
     int number, indent;
     List below; /* of Line: the lines indented under it */
+    struct Source *source; /* the file it is in */
+    bool sees_all;         /* a line of the compiler's own: every word reads it */
 };
+/* A file, and the files it `use`s: its lines are read with its own words and theirs, not with
+ * what those use in turn. */
+typedef struct Source { const char *path; List uses; /* of Source */ } Source;
 typedef enum { WORD, NUMBER, STRING, MARK } Kind;
 typedef struct { Kind kind; const char *text; } Token;
 typedef struct { Token *at; int length; } Tokens;
@@ -70,6 +75,7 @@ typedef struct {
 } Program;
 typedef struct { const char *name; int number; } Level;
 Program *load(const char *file, const char *libraries);
+Program *load_all(const char *libraries); /* every library, to say which one a line wants */
 
 /* hooks: C that an entry (`language`, `modifier`, `statement`, `flag`) of a library runs while
  * the library is read. The libraries' C is compiled once and kept (hooks.c); it sees the kernel
@@ -92,6 +98,7 @@ void *plugin_open(const char *source);  /* hooks.c: compile (or find compiled) a
 void *plugin_function(void *plugin, const char *name);
 const char *kernel_home(void);          /* main.c: the folder with src/ and runtime/ */
 bool is_slot(const char *text, int *number);
+bool sees(const Line *line, const Word *word); /* whether the word reads the line */
 
 /* read.c */
 typedef struct { List names; int parameters; } Scope;

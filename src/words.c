@@ -4,6 +4,7 @@
  * looser: a line is split by it first. */
 #include "deflang.h"
 #include <stdio.h>
+#include <dirent.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -237,7 +238,22 @@ static Entry *written_by(Loading *loading, const char *kind, Line *line, Hook *h
     return NULL;
 }
 
-static void load_file(Loading *loading, const char *path, bool is_program);
+bool sees(const Line *line, const Word *word) {
+    const Source *here = line->source, *home = word->line->source;
+    if (line->sees_all || here == home) return true;
+    for (size_t i = 0; i < here->uses.length; i++)
+        if (here->uses.at[i] == home) return true;
+    return false;
+}
+static void set_source(List *lines, Source *source) {
+    for (size_t i = 0; i < lines->length; i++) {
+        Line *line = lines->at[i];
+        line->source = source;
+        set_source(&line->below, source);
+    }
+}
+
+static Source *load_file(Loading *loading, const char *path, bool is_program);
 static void use(Loading *loading, Line *line, const char *name) {
     const char *slash = strrchr(line->file, '/');
     const char *here = slash ? copy(line->file, slash - line->file) : ".";
@@ -245,7 +261,7 @@ static void use(Loading *loading, Line *line, const char *name) {
     for (int i = 0; i < 2; i++) {
         const char *path = form("%s/%s.def", places[i], name);
         if (strcmp(path, line->file) && !access(path, R_OK)) {
-            load_file(loading, path, false);
+            push(&line->source->uses, load_file(loading, path, false));
             return;
         }
     }
@@ -283,10 +299,10 @@ static List spliced(List lines, size_t at, List with) {
 
 /* A def-lang word `W... (A0 as written)` that speaks of `self` is a modifier: in front of a
  * definition, it runs while compiling, with A0 the table of what is being made. */
-static Word *modifier_word(Program *program, const char *text, const char **rest) {
+static Word *modifier_word(Program *program, const Line *line, const char *text, const char **rest) {
     for (size_t i = 0; i < program->words.length; i++) {
         Word *word = program->words.at[i];
-        if (word->does != DEF || word->takes != 1 || word->written != 1) continue;
+        if (word->does != DEF || word->takes != 1 || word->written != 1 || !sees(line, word)) continue;
         Tokens *pattern = word->patterns.at[0];
         if (pattern->length < 2 || strcmp(pattern->at[pattern->length - 1].text, "A0")) continue;
         const char *at = text;
@@ -410,7 +426,7 @@ static void run_self(Loading *loading, const Line *where, List lines, Word *defi
     bool can = false;
     for (size_t i = 0; i < loading->program->words.length; i++) {
         Word *word = loading->program->words.at[i];
-        can |= !strcmp(phrase_of(word, word->patterns.at[0]), "tell the compiler STATE");
+        can |= !strcmp(phrase_of(word, word->patterns.at[0]), "tell the compiler STATE") && sees(where, word);
     }
     if (!can) fail(where, "to speak of self, write `use compiler` before this");
     push(&lines, line_of(where, "tell the compiler self"));
@@ -419,11 +435,15 @@ static void run_self(Loading *loading, const Line *where, List lines, Word *defi
     take_back(loading, where, definition);
 }
 
-static void load_file(Loading *loading, const char *path, bool is_program) {
+static Source *load_file(Loading *loading, const char *path, bool is_program) {
+    const char *whole = realpath(path, NULL); /* one file, however it is reached */
     for (size_t i = 0; i < loading->loaded.length; i++)
-        if (!strcmp(loading->loaded.at[i], path)) return;
-    push(&loading->loaded, (void *)path);
+        if (!strcmp(((Source *)loading->loaded.at[i])->path, whole ? whole : path)) return loading->loaded.at[i];
+    Source *source = take(sizeof *source);
+    source->path = whole ? whole : path;
+    push(&loading->loaded, source);
     List lines = read_file(path);
+    set_source(&lines, source);
     Word *open = NULL; /* phrases waiting for the body they share */
     Entry *open_language = NULL;
     Program *program = loading->program;
@@ -437,7 +457,7 @@ static void load_file(Loading *loading, const char *path, bool is_program) {
         List modifiers = {0}, in_words = {0};
         for (;;) {
             Entry *modifier = entry_of(loading, "modifier", text, &rest);
-            Word *spoken = modifier ? NULL : modifier_word(loading->program, text, &rest);
+            Word *spoken = modifier ? NULL : modifier_word(loading->program, line, text, &rest);
             const char *after;
             if (modifier) push(&modifiers, modifier);
             else if (spoken && entry_of(loading, "language", rest, &after)) push(&in_words, spoken);
@@ -535,6 +555,21 @@ static void load_file(Loading *loading, const char *path, bool is_program) {
     }
     if (waiting.length) run_self(loading, waiting.at[0], waiting, NULL);
     if (open) fail(open->line, "this word has no body");
+    return source;
+}
+
+Program *load_all(const char *libraries) {
+    Loading loading = {take(sizeof(Program)), libraries, {0}, {0}, {0}, 0, NULL};
+    loading.program->libraries = libraries;
+    loading.program->data = loading.program->state = loading.program->told = "";
+    struct dirent **found;
+    int count = scandir(libraries, &found, NULL, alphasort);
+    for (int i = 0; i < count; i++) {
+        const char *name = found[i]->d_name;
+        size_t length = strlen(name);
+        if (length > 4 && !strcmp(name + length - 4, ".def")) load_file(&loading, form("%s/%s", libraries, name), false);
+    }
+    return loading.program;
 }
 
 Program *load(const char *file, const char *libraries) {

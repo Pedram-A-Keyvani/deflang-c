@@ -33,9 +33,10 @@ static bool balanced(Reading *r, int from, int to) {
 static Node *expression(Reading *r, int from, int to);
 
 /* ---- tables written with brackets, and words that take words as written */
-static Word *word_like(Program *program, const char *phrase) {
+static Word *word_like(Program *program, const Line *line, const char *phrase) {
     for (size_t i = 0; i < program->words.length; i++) {
         Word *word = program->words.at[i];
+        if (!sees(line, word)) continue;
         for (size_t k = 0; k < word->patterns.length; k++) {
             Tokens *pattern = word->patterns.at[k];
             Text said = {0};
@@ -60,7 +61,7 @@ static Node *indexed(Reading *r, int from, int to) {
     value->variable = find(r->scope, name.text);
     for (int at = from + 1, end; at < to; at = end) {
         if ((end = bracket(r, at, to)) < 0) return NULL;
-        Word *under = word_like(r->program, "A0 at A1");
+        Word *under = word_like(r->program, r->line, "A0 at A1");
         Node *key = expression(r, at + 1, end - 1);
         if (!under || !key) return NULL;
         Node *call = node(CALL, NULL, 2);
@@ -75,7 +76,7 @@ static Node *put_under(Reading *r, int to) {
     int last = 1, end = bracket(r, 1, to);
     while (end >= 0 && end < to && is(r->tokens.at[end], "[")) last = end, end = bracket(r, end, to);
     if (end < 0 || end + 1 >= to || !is(r->tokens.at[end], "is")) return NULL;
-    Word *put = word_like(r->program, "put A0 in A1 at A2");
+    Word *put = word_like(r->program, r->line, "put A0 in A1 at A2");
     Node *call = node(CALL, NULL, 3);
     call->word = put;
     call->at[0] = expression(r, end + 1, to);
@@ -202,7 +203,7 @@ static Node *phrase(Reading *r, int from, int to, bool block) {
         Word *winner = NULL, *rival = NULL; /* another file's word that fits just as well */
         for (; i < words->length && ((Word *)words->at[i])->level == level; i++) {
             Word *word = words->at[i];
-            if (block && !word->blocks) continue;
+            if ((block && !word->blocks) || !sees(r->line, word)) continue;
             for (size_t k = 0; k < word->patterns.length; k++) {
                 Tokens pattern = *(Tokens *)word->patterns.at[k];
                 if (block) pattern.length -= 2; /* for each x in y : body, with the body below */
@@ -309,25 +310,66 @@ static void in_place(Line *line, Node *node, bool alone) {
         if (node->at[i]) in_place(line, node->at[i], loop && i == node->length - 1);
 }
 
+static Reading read_whole(Program *program, Scope *scope, Line *line, Statement *statement) {
+    Reading r = {program, scope, line, tokens_of(line, line->text), NULL, NULL, 0};
+    size_t cells = (size_t)(r.tokens.length + 1) * (r.tokens.length + 1);
+    r.memo = take(cells * sizeof *r.memo);
+    r.done = take(cells);
+    int to = r.tokens.length, from = 0;
+    if (to && is(r.tokens.at[to - 1], "?")) {
+        statement->question = true;
+        to--;
+        if (to > 1 && is(r.tokens.at[0], "is")) from = 1;
+        statement->node = expression(&r, from, to);
+    } else if (line->below.length) {
+        statement->node = phrase(&r, 0, to, true);
+    } else if (!(statement->node = put_under(&r, to))) statement->node = expression(&r, 0, to);
+    return r;
+}
+/* adds `use X` for each file whose words the reading takes and the line's file does not use */
+static void missing(const Line *line, const Node *node, Text *needed) {
+    if (!node) return;
+    const char *path = node->word ? node->word->line->source->path : NULL;
+    bool used = path && !strcmp(path, line->source->path);
+    for (size_t i = 0; path && i < line->source->uses.length; i++) used |= !strcmp(((Source *)line->source->uses.at[i])->path, path);
+    if (path && !used) {
+        const char *name = strrchr(path, '/') + 1;
+        const char *use = form("`use %.*s`", (int)(strlen(name) - 4), name);
+        if (!needed->length || !strstr(needed->at, use)) add(needed, "%s%s", needed->length ? " and " : "", use);
+    }
+    for (int i = 0; i < node->length; i++) missing(line, node->at[i], needed);
+}
+
+/* reads the line again with every word of `program`, and says which files it took */
+static void wanted(Program *program, const Scope *scope, Line *line, Text *needed) {
+    Scope more = {{0}, scope->parameters};
+    for (size_t i = 0; i < scope->names.length; i++) push(&more.names, scope->names.at[i]);
+    Line alone = *line;
+    alone.below = (List){0};
+    List one = {0};
+    push(&one, &alone);
+    names(program, &one, &more);
+    Statement tried = {0};
+    line->sees_all = true;
+    read_whole(program, &more, line, &tried);
+    line->sees_all = false;
+    if (tried.node) missing(line, tried.node, needed);
+}
+
 static List statements(Program *program, List *lines, Scope *scope) {
     List read = {0};
     for (size_t i = 0; i < lines->length; i++) {
         Line *line = lines->at[i];
-        Reading r = {program, scope, line, tokens_of(line, line->text), NULL, NULL, 0};
-        size_t cells = (size_t)(r.tokens.length + 1) * (r.tokens.length + 1);
-        r.memo = take(cells * sizeof *r.memo);
-        r.done = take(cells);
         Statement *statement = take(sizeof *statement);
         statement->line = line;
-        int to = r.tokens.length, from = 0;
-        if (to && is(r.tokens.at[to - 1], "?")) {
-            statement->question = true;
-            to--;
-            if (to > 1 && is(r.tokens.at[0], "is")) from = 1;
-            statement->node = expression(&r, from, to);
-        } else if (line->below.length) {
-            statement->node = phrase(&r, 0, to, true);
-        } else if (!(statement->node = put_under(&r, to))) statement->node = expression(&r, 0, to);
+        Reading r = read_whole(program, scope, line, statement);
+        if (!statement->node && !line->sees_all) { /* would words of a file not used here read it? */
+            Text needed = {0};
+            wanted(program, scope, line, &needed);
+            if (!needed.length) wanted(load_all(program->libraries), scope, line, &needed);
+            if (needed.length) fail(line, "cannot read this line without %s", needed.at);
+        }
+        int to = r.tokens.length - statement->question;
         if (!statement->node && !statement->question && line->below.length && expression(&r, 0, to)) fail(line, "only a loop or a question has lines under it");
         if (!statement->node) fail(line, "cannot read this line: no word fits it, or it uses a name that is never set");
         in_place(line, statement->node, !statement->question);
