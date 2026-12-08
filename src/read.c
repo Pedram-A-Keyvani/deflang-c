@@ -196,11 +196,13 @@ static bool match(Reading *r, Word *word, Tokens *pattern, int p, int t, int to,
     if (word->written & 1u << n) {
         if (found.kind != WORD) return false;
         arguments[n] = node(STRING_VALUE, found.text, 0);
+        arguments[n]->from = t, arguments[n]->to = t + 1;
         return match(r, word, pattern, p + 1, t + 1, to, arguments, split);
     }
     if (wanted.kind == STRING) {
         if (found.kind != STRING) return false;
         arguments[n] = node(STRING_VALUE, found.text, 0);
+        arguments[n]->from = t, arguments[n]->to = t + 1;
         if (*split < 0) *split = t;
         return match(r, word, pattern, p + 1, t + 1, to, arguments, split);
     }
@@ -211,6 +213,7 @@ static bool match(Reading *r, Word *word, Tokens *pattern, int p, int t, int to,
         if (variable < 0) return false;
         arguments[n] = node(VARIABLE, found.text, 0);
         arguments[n]->variable = variable;
+        arguments[n]->from = t, arguments[n]->to = t + 1;
         return match(r, word, pattern, p + 1, t + 1, to, arguments, split);
     }
     if (p + 1 == pattern->length) return (arguments[n] = expression(r, t, to)) != NULL;
@@ -311,6 +314,7 @@ static Node *expression(Reading *r, int from, int to) {
         r->done[key] = 1;
         Node *n = simple(r, from, to);
         r->memo[key] = n ? n : phrase(r, from, to, false);
+        if (r->memo[key] && !r->memo[key]->to) r->memo[key]->from = from, r->memo[key]->to = to;
     }
     return r->memo[key];
 }
@@ -367,6 +371,7 @@ static Reading read_whole(Program *program, Scope *scope, Line *line, Statement 
         statement->node = expression(&r, from, to);
     } else if (line->below.length) {
         statement->node = phrase(&r, 0, to, true);
+        if (statement->node) statement->node->to = to;
     } else if (!(statement->node = put_under(&r, to))) statement->node = expression(&r, 0, to);
     return r;
 }

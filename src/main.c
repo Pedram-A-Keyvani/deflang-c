@@ -60,8 +60,8 @@ bool build_c(const char *c, const char *out, const char *flags) {
 }
 
 int main(int count, char **arguments) {
-    if (count < 3 || (strcmp(arguments[1], "run") && strcmp(arguments[1], "build") && strcmp(arguments[1], "c") && strcmp(arguments[1], "kinds") && strcmp(arguments[1], "words"))) {
-        fputs("usage: deflang run|build|c|kinds PROGRAM [OUTPUT]\n       deflang words FILE [--tabs]\n", stderr);
+    if (count < 3 || (strcmp(arguments[1], "run") && strcmp(arguments[1], "build") && strcmp(arguments[1], "c") && strcmp(arguments[1], "kinds") && strcmp(arguments[1], "words") && strcmp(arguments[1], "read"))) {
+        fputs("usage: deflang run|build|c|kinds PROGRAM [OUTPUT]\n       deflang words FILE [--tabs]\n       deflang read FILE\n", stderr);
         return 2;
     }
     const char *path = arguments[2];
@@ -70,6 +70,10 @@ int main(int count, char **arguments) {
     Program *program = load(path, library());
     if (!strcmp(arguments[1], "words")) {
         list_words(program, count > 3 && !strcmp(arguments[3], "--tabs"));
+        return fflush(stdout) != 0;
+    }
+    if (!strcmp(arguments[1], "read")) {
+        show_reading(program);
         return fflush(stdout) != 0;
     }
     if (!strcmp(arguments[1], "kinds")) return fputs(report(work_out(program)), stdout) < 0;

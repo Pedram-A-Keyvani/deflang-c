@@ -10,6 +10,7 @@ make
 ./deflang c examples/fib.def        # the C it writes
 ./deflang kinds examples/fib.def    # the kinds of value it worked out
 ./deflang words examples/fib.def    # every phrase the file's lines are read with, and where it is
+./deflang read examples/fib.def     # how each line is grouped, for the editor to show
 make check
 ```
 

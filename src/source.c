@@ -76,7 +76,7 @@ Tokens tokens_of(const Line *line, const char *text) {
         } else s++;
         if (tokens.length == LONGEST) fail(line, "the line is too long");
         const char *word = kind == STRING ? copy(start + 1, s - start - 2) : copy(start, s - start);
-        tokens.at[tokens.length++] = (Token){kind, word};
+        tokens.at[tokens.length++] = (Token){kind, word, (int)(start - text), (int)(s - start)};
     }
     return tokens;
 }

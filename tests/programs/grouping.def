@@ -1,0 +1,9 @@
+use forms
+use console
+use math
+use logic
+use comparison
+x is 5
+y is 2
+say both x > 3 and y < 5
+say 2 + 3 * (x - 1)

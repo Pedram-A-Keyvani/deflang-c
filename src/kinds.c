@@ -221,19 +221,23 @@ static bool speaks_of_the_kernel(const List *lines, const char *name) {
 }
 bool is_template(const Word *word) { return word->written && speaks_of_the_kernel(&word->line->below, word->line->source->kernel); }
 
-Types *work_out(Program *program) {
-    Types *types = take(sizeof *types);
-    types->program = program;
-    Instance *main = take(sizeof *main);
-    main->body = take(sizeof(Body));
+Body *read_all(Program *program) {
+    Body *main = take(sizeof(Body));
     /* every body is read first: the words', the program's, then those made while reading */
     for (size_t i = 0; i <= program->words.length + program->made.length; i++) {
         Word *word = i < program->words.length ? program->words.at[i] : i > program->words.length ? program->made.at[i - program->words.length - 1] : NULL;
         if (word && word->does != DEF) continue;
         if (word && i < program->words.length && is_template(word)) continue; /* only what is made of it is read */
         if (word && program->reached_only) continue; /* read when first called */
-        read_one(program, word, word ? (word->body = take(sizeof(Body))) : main->body);
+        read_one(program, word, word ? (word->body = take(sizeof(Body))) : main);
     }
+    return main;
+}
+Types *work_out(Program *program) {
+    Types *types = take(sizeof *types);
+    types->program = program;
+    Instance *main = take(sizeof *main);
+    main->body = read_all(program);
     main->variables = take(main->body->scope.names.length * sizeof(Kinds));
     main->nodes = take((main->body->last - main->body->first + 1) * sizeof(Kinds));
     push(&types->instances, main);

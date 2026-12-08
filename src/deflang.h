@@ -38,7 +38,7 @@ typedef struct Source {
     long built;        /* the version of the words `order` was made from */
 } Source;
 typedef enum { WORD, NUMBER, STRING, MARK } Kind;
-typedef struct { Kind kind; const char *text; } Token;
+typedef struct { Kind kind; const char *text; int at, length; } Token; /* at: where it starts in the line */
 typedef struct { Token *at; int length; } Tokens;
 _Noreturn void fail(const Line *line, const char *format, ...) __attribute__((format(printf, 2, 3)));
 List read_file(const char *path); /* the lines of level 0 */
@@ -148,6 +148,7 @@ struct Node {
     int length;
     int id;
     List block;    /* of Statement: what runs for each item, or when a question is true */
+    int from, to;  /* the tokens of the line it was read from */
 };
 typedef struct { Line *line; Node *node; bool question; List block; } Statement;
 List read_body(Program *program, List *lines, Scope *scope);
@@ -162,6 +163,9 @@ typedef struct Body { List lines; Scope scope; int first, last; } Body; /* its n
 typedef struct { Word *word; Body *body; Kinds *given, *variables, *nodes, result; int number; } Instance;
 typedef struct { Program *program; List instances; /* the program's own lines first */ bool changed; } Types;
 Types *work_out(Program *program);
+Body *read_all(Program *program); /* reads every body; gives the program's own */
+/* show.c */
+void show_reading(Program *program);
 bool is_template(const Word *word); /* takes words as written and speaks of self: read for each use */
 Kinds kinds_of(const Instance *instance, const Node *node);
 /* a question about kinds: yes, no, only the app knows, nothing reaches it yet, or not such a question */

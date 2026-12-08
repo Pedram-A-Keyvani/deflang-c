@@ -1,7 +1,8 @@
 #!/bin/sh
 # Compiles and runs every program in tests/programs and compares what it prints:
 # NAME.out on standard output, NAME.err for a program that fails, NAME.in typed in,
-# NAME.c lines that the C written for it must contain, NAME.words what `words` lists for it.
+# NAME.c lines that the C written for it must contain, NAME.words what `words` lists for it,
+# NAME.read how `read` says its lines are read.
 cd "$(dirname "$0")/programs" || exit 1
 out=$(mktemp) err=$(mktemp)
 trap 'rm -f "$out" "$err"' EXIT
@@ -14,6 +15,11 @@ for program in *.def; do
     if [ -f "$name.words" ] && ! ../../deflang words "$program" | cmp -s - "$name.words"; then
         failed=$((failed + 1))
         echo "FAILED $name: words lists something else"
+        continue
+    fi
+    if [ -f "$name.read" ] && ! ../../deflang read "$program" | cmp -s - "$name.read"; then
+        failed=$((failed + 1))
+        echo "FAILED $name: read says something else"
         continue
     fi
     DEFLANG_COUNT_OBJECTS=1 ../../deflang run "$program" <"$input" >"$out" 2>"$err"
