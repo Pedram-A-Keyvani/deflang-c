@@ -1,6 +1,7 @@
 #!/bin/sh
 # Compiles and runs every program in tests/programs and compares what it prints:
-# NAME.out on standard output, NAME.err for a program that fails, NAME.in typed in.
+# NAME.out on standard output, NAME.err for a program that fails, NAME.in typed in,
+# NAME.c lines that the C written for it must contain.
 cd "$(dirname "$0")/programs" || exit 1
 out=$(mktemp) err=$(mktemp)
 trap 'rm -f "$out" "$err"' EXIT
@@ -16,7 +17,14 @@ for program in *.def; do
         [ $status = 1 ] && cmp -s "$err" "$name.err" && { [ ! -f "$name.out" ] || cmp -s "$out" "$name.out"; } && continue
     else
         # nothing on standard error but the count: every object was freed
-        [ $status = 0 ] && cmp -s "$out" "$name.out" && [ "$(cat "$err")" = "objects left: 0" ] && continue
+        [ $status = 0 ] && cmp -s "$out" "$name.out" && [ "$(cat "$err")" = "objects left: 0" ] && {
+            [ ! -f "$name.c" ] && continue
+            ../../deflang c "$program" >"$out" 2>"$err"
+            missing=0
+            while IFS= read -r line; do grep -qF -- "$line" "$out" || { echo "$name: the C has no: $line"; missing=1; }; done <"$name.c"
+            : >"$out"
+            [ $missing = 0 ] && continue
+        }
     fi
     failed=$((failed + 1))
     echo "FAILED $name (exit $status)"

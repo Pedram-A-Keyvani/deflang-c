@@ -1,0 +1,28 @@
+// A value looked up in self reaches the app as the kind it is.
+use math
+use compiler
+
+self["r"] is a new table
+self["r"]["many"] is 1000
+self["r"]["less"] is 0 - 5
+self["r"]["part"] is 0.25
+self["r"]["small"] is 0.00000001
+self["r"]["yes"] is true
+self["r"]["unit"] is "km"
+self["r"]["digits"] is "007"
+self["r"]["none"] is ""
+
+def rate (NAME as written)
+    self["r"][NAME]
+
+def AMOUNT times rate (NAME as written)
+    AMOUNT * self["r"][NAME]
+
+say 3 times rate many
+say 3 times rate less
+say 8 times rate part
+say 100000000 times rate small
+say rate yes
+say rate unit
+say rate digits
+say rate none

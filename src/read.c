@@ -1,6 +1,7 @@
 /* Reading a line: the loosest word that fits splits it, and its arguments are read
  * the same way. A name the body sets is that variable. */
 #include "deflang.h"
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -99,13 +100,18 @@ static const char *looked_up(Reading *r, const Word *word, Node **arguments, con
         for (int n = 0; n < word->takes; n++)
             if (word->written & 1u << n) asked = hook_substitute(asked, 0, word->names[n], form("\"%s\"", arguments[n]->text));
         List lines = {0};
-        push(&lines, line_of(r->line, form("say json text of (%s)", asked->text)));
+        push(&lines, line_of(r->line, form("say (%s) as json", asked->text))); /* a number stays a number, a text is quoted */
         const char *said = compile_time(r->program, r->line, lines, form("%s%s", r->program->state, r->program->data));
         size_t length = strlen(said);
         while (length && said[length - 1] == '\n') length--;
         const char *value = copy(said, length);
-        if (!strcmp(value, "\"\"")) fail(r->line, "there is nothing at %s", asked->text);
+        if (!strcmp(value, "null")) fail(r->line, "there is nothing at %s", asked->text);
         if (!*value || *value == '{' || *value == '[' || strchr(value, '\\')) fail(r->line, "%s is not one number or plain text", asked->text);
+        const char *power = *value != '"' ? strchr(value, 'e') : NULL;
+        if (power && (isdigit((unsigned char)*value) || *value == '-')) { /* 1e-08: written out, as a line writes it */
+            int tens = atoi(power + 1);
+            value = form("%.*f", tens < 0 ? 17 - tens : 1, strtod(value, NULL));
+        }
         text = form("%.*s%s%s", (int)(found - text), text, value, end);
     }
     return text;

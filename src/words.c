@@ -373,7 +373,6 @@ static void take_back(Loading *loading, const Line *where, Word *definition) {
         char *key = strchr(record, '\t'), *kind = key ? strchr(key + 1, '\t') : NULL, *value = kind ? strchr(kind + 1, '\t') : NULL;
         if (!value) continue;
         const char *whole = copy(record, strlen(record));
-        whole = form("%s\t%.*s\t%.*s\t%s", whole, (int)(kind - key - 1), key + 1, (int)(value - kind - 1), kind + 1, value + 1);
         *key++ = 0, *kind++ = 0, *value++ = 0;
         int depth = atoi(record);
         if (!depth) section = key;
