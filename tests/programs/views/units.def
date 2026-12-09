@@ -7,8 +7,8 @@ use lib/math
 self["units"] is a new table
 self["units"]["km"] is 1000
 
-def AMOUNT (UNIT as written) in metres
+def AMOUNT (UNIT as written) in meters
     AMOUNT * self["units"][UNIT]
 
-def a kilometre
-    1 km in metres
+def a kilometer
+    1 km in meters

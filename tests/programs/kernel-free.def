@@ -13,5 +13,5 @@ kernel["a"] is 2
 alongside def ONE and TWO
     ONE " " TWO
 
-say 3 km in metres
+say 3 km in meters
 say self and kernel["a"]

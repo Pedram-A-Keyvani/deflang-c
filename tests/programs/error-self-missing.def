@@ -5,6 +5,6 @@ use lib/tables
 use lib/formats
 use lib/kernel as self
 self["units"] is a new table
-def A0 (A1 as written) in metres
+def A0 (A1 as written) in meters
     A0 * self["units"][A1]
-say 5 yard in metres
+say 5 yard in meters

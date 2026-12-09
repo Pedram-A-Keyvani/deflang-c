@@ -11,11 +11,11 @@ self["units"] is a new table
 self["units"]["km"] is 1000
 self["units"]["mile"] is 1.609 * self["units"]["km"]
 
-def A0 (A1 as written) in metres
+def A0 (A1 as written) in meters
     A0 * self["units"][A1]
 
-say 5 km in metres
-say 2 mile in metres
+say 5 km in meters
+say 2 mile in meters
 
 // tables with brackets work while running too
 prices is a new table

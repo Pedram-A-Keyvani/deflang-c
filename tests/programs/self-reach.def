@@ -8,5 +8,5 @@ use lib/tables
 self["units"]["mile"] is 1609
 self["units"]["km"] is 999
 
-say 1 mile in metres
-say 1 km in metres
+say 1 mile in meters
+say 1 km in meters

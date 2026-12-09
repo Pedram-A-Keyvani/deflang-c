@@ -7,5 +7,5 @@ use lib/tables
 
 self["units"]["km"] is 999
 
-say 1 km in metres
-say a kilometre
+say 1 km in meters
+say a kilometer

@@ -3,5 +3,5 @@ use views/trip
 use views/units
 use lib/console
 
-say 1 mile in metres
-say 1 km in metres
+say 1 mile in meters
+say 1 km in meters

@@ -7,5 +7,5 @@ use lib/tables
 
 kernel["units"]["mile"] is 1609
 
-say 1 mile in metres
-say 1 km in metres
+say 1 mile in meters
+say 1 km in meters

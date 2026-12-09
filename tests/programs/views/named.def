@@ -7,7 +7,7 @@ use lib/math
 language["units"] is a new table
 language["units"]["km"] is 1000
 
-def AMOUNT (UNIT as written) in metres
+def AMOUNT (UNIT as written) in meters
     AMOUNT * language["units"][UNIT]
 
 def alongside (DEFINITION as written)

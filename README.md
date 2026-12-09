@@ -224,10 +224,10 @@ while compiling, so the app holds only the value:
 self["units"] is a new table
 self["units"]["km"] is 1000
 
-def AMOUNT (UNIT as written) in metres
+def AMOUNT (UNIT as written) in meters
     AMOUNT * self["units"][UNIT]
 
-say 5 km in metres          // the app multiplies by 1000
+say 5 km in meters          // the app multiplies by 1000
 ```
 
 A def-lang word of the form `NAME (DEFINITION as written)` that speaks of `self` is also a modifier: in
