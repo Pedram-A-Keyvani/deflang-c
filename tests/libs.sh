@@ -76,6 +76,7 @@ check back "3 packages" "$deflang" install app
 check no-package "git could not reach" "$deflang" add app example.test/nothing
 check bad-address "is not a package address" "$deflang" add app "ext::sh -c touch% x"
 check bad-version "is not a version" "$deflang" add app example.test/base@main
+check no-tag "has no tag v9.0.0" "$deflang" add app example.test/base@v9.0.0
 check old-version "example.test/base v1.0.0" "$deflang" add app example.test/base@v1.0.0
 check remove "removed example.test/shapes" "$deflang" remove app example.test/shapes
 check removed-gone "there is no library" "$deflang" run app

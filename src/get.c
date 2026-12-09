@@ -162,6 +162,8 @@ static const char *fetch(const char *path, const char *version) {
     if (!mkdtemp(clone)) fail(NULL, "cannot make a folder in %s", package_cache());
     const char *cloning[] = {"git", "clone", "-q", "--no-checkout", "--", url_of(path), clone, NULL};
     if (!git(cloning, NULL, 0)) rmdir(clone), fail(NULL, "git could not fetch %s", url_of(path));
+    const char *known[] = {"git", "-C", clone, "rev-parse", "-q", "--verify", form("refs/tags/%s^{commit}", version), NULL};
+    if (!git(known, NULL, 0)) thrown_away(clone), fail(NULL, "%s has no tag %s: push it (`git push origin %s`), or ask for another version", path, version, version);
     const char *checkout[] = {"git", "-C", clone, "-c", "advice.detachedHead=false", "checkout", "-q", "--detach", form("refs/tags/%s", version), NULL};
     if (!git(checkout, NULL, 0)) thrown_away(clone), fail(NULL, "%s has no version %s", path, version);
     if (recorded.length) { /* before it is kept */

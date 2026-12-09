@@ -1,6 +1,7 @@
 /* Files become lines, indented lines go under the line above them, and a line
  * becomes tokens when someone reads it as def-lang. */
 #include "deflang.h"
+#include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,7 +20,7 @@ _Noreturn void fail(const Line *line, const char *format, ...) {
 
 List read_file(const char *path) {
     FILE *file = fopen(path, "rb");
-    if (!file) fail(NULL, "cannot open %s", path);
+    if (!file) fail(NULL, errno == ENOENT ? "there is no file or folder called %s here" : "cannot open %s: %s", path, strerror(errno));
     List top = {0};
     Line *open[DEEPEST];
     int depth = 0, number = 0;

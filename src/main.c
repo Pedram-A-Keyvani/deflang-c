@@ -44,7 +44,7 @@ bool build_c(const char *c, const char *out, const char *flags) {
 #else
 #define FASTER ""
 #endif
-    const char *chosen = flags ? flags : "-O3 -flto -falign-jumps=32 -falign-loops=32" FASTER;
+    const char *chosen = flags ? flags : "-O3 -flto=auto -falign-jumps=32 -falign-loops=32" FASTER;
     char *words = copy(chosen, strlen(chosen));
     for (char *word = strtok(words, " "); word; word = strtok(NULL, " ")) push(&arguments, word);
     const char *fixed[] = {"-std=gnu17", "-D_GNU_SOURCE", "-w", "-I", form("%s/runtime", kernel_home()), source, form("%s/runtime/dl.c", kernel_home()), "-o", out, "-lm", "-pthread"};
