@@ -1,0 +1,8 @@
+use lib/languages
+
+statement shout
+    words shout A0
+    hook line in c
+        printf("x");
+
+shout hi

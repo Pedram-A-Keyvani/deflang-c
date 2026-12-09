@@ -4,16 +4,16 @@ use lib/lists
 
 // a program declares its own words for the pieces of a definition
 language describe
-    on define in c
+    hook define
         self->word->does = DEF;
         self->word->reads = BODY_WORDS;
         self->word->leftward = true;
 modifier alongside
-    on define in c
+    hook define
         if (self->before) self->word->level = self->before->level;
 flag foreach
     words foreach A0 of A1
-    on define in c
+    hook define
         char *values = copy(self->args[1], strlen(self->args[1]));
         for (char *value = strtok(values, " "); value; value = strtok(NULL, " ")) {
             Line *one = hook_substitute(self->line, 0, self->args[0], value);

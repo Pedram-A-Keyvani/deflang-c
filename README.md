@@ -44,90 +44,24 @@ Every command is `deflang COMMAND PROGRAM`. PROGRAM is a `.def` file, or a folde
 Sample programs are in [deflang-sample](https://github.com/Pedram-A-Keyvani/deflang-sample).
 To test the compiler: `make -C deflang-c check`.
 
-## The language
+## Keywords
 
-A program is a file of lines. `use` brings in a library: a file of words, in a package the app lists.
+What the compiler itself reads. Every other word of a program, `def` and `say` among them, comes from a library.
 
-```
-use lib/languages      // to write `def`
-use lib/forms          // is, if ... otherwise
-use lib/console        // give, say
-use lib/comparison     // <
-use lib/math           // + -
-
-def fibonacci NUMBER
-    lower is NUMBER - 1
-    lowest is NUMBER - 2
-    NUMBER if NUMBER < 2 otherwise fibonacci lower + fibonacci lowest
-
-give size
-say fibonacci size
-```
-
-- **A word** is a phrase with a body. Words in capitals, like `NUMBER`, stand for what it is given.
-- **A body's value** is that of its last line that has one.
-- **A name** exists in the body that sets it. A word cannot set what it was given.
-- **Lists and tables** are copied when a name or another list or table keeps them.
-- **A question** is a line ending in `?`; the lines indented under it run if it is true.
-- **A loop** takes what follows `:`, or the lines indented under it.
-
-### Writing a word
-
-In def-lang:
-
-```
-def NUMBER squared
-    NUMBER * NUMBER
-```
-
-Or in C, one version for each kind of value it takes. The first that fits runs.
-
-```
-machine A > B
-    given int, int, gives bool
-        return A > B;
-    given value, value, gives bool
-        return dl_compare(A, B, where) > 0;
-```
-
-| After `given` and `gives` | In C |
+| Keyword | Where |
 |---|---|
-| `int`, `bool`, `float` | `int64_t`, `bool`, `double` |
-| `text`, `list`, `table` | `dl_text`, `dl_list`, `dl_table` |
-| `value` | `dl_value`, of any kind |
-| `range` (after `gives`) | `dl_range(first, last)` |
-| `int or float or text` (after `gives`) | `dl_value`, of one of those kinds |
-| `nothing` | `given nothing`: the word takes nothing |
+| `use`, `use NAME from FILE`, `use ... as NAME` | [What `use` finds](#what-use-finds), [What a file can see](#what-a-file-can-see) |
+| `language`, `modifier`, `statement`, `flag` | [Entries](#entries-the-words-a-library-is-written-with) |
+| `words`, `hook define`, `hook body`, `hook line` | [Entries](#entries-the-words-a-library-is-written-with) |
+| `answers` | [Questions answered while compiling](#questions-answered-while-compiling) |
+| `kernel set`, `kernel choose`, `kernel each`, `kernel repeat`, `kernel while` | [What the compiler does itself](#what-the-compiler-does-itself) |
+| `use .../kernel`, `use .../kernel as NAME` | [The kernel](#the-kernel-def-lang-that-runs-while-compiling) |
+| `start`, `needs ... as NAME`, `replace ... => FOLDER` (in `package.txt`) | [Packages](#packages) |
 
-A C body borrows what it is given, and what it returns is the caller's: use
-`dl_keep` to return something it was given. `where` says which line used the word,
-for `dl_error(where, ...)`. A `cshared` block holds C that words share.
+## Reading a program
 
-### Shared names
-
-A name belongs to the body that sets it. For data that words share while the app runs, declare it
-once with `shared` (from `lib/statements`):
-
-```
-use lib/statements
-
-shared total is 0
-
-def count ONE
-    total is total + ONE
-```
-
-`total` is the same variable in all of this file's words and lines. Another file gets it only by
-asking, and `use` of the file alone does not:
-
-```
-use total from counter               // `total` here is counter's
-use total as visits from counter     // or under a name of your own
-```
-
-That takes the one name, not the file's words, and is not passed on. Without it, a `total` set in a
-word is that word's own. What was given to a word hides a shared name. Data fixed when the program is written is better kept in the
-kernel, which is looked up while compiling.
+A program is a file of lines. `use` brings in a library: a file of words, in a package the app lists. What the
+words are, and how to write them, is in the [guide](../deflang-sample/GUIDE.md); this is how the compiler reads.
 
 ### What a file can see
 
@@ -194,31 +128,7 @@ deflang list my-app
 
 **A package can run C on your machine while your app compiles.** Add only what you trust.
 
-### Which word reads a line
-
-A line is split first by its word of the lowest **level**, a number given with `[level N]`:
-
-```
-machine[level 3] A + B
-machine[level 4] A * B          // 2 + 3 * 4  is  2 + (3 * 4)
-machine length of TEXT          // no level: length of name + 1  is  (length of name) + 1
-```
-
-1. A lower level splits first. Any number will do, `2.5` too.
-2. A word with no level is split after all that have one.
-3. On one level the line reads from the left (`a - b - c` is `(a - b) - c`), and a phrase that
-   starts with a word takes all that follows it (`half of n squared` is `half of (n squared)`).
-4. Parentheses override all of it.
-
-The libraries use 0 for `is` and `for each`, 1 for `say`, `if`, `both` and text next to text, 2 for
-questions, 3 for `+ -`, 4 for `* /`, and 5 to 8 for billion down to hundred. If words from two
-files read a line equally well, that is an error naming both. `deflang read FILE` shows how each
-line was grouped.
-
-`naming` before `machine` makes the first argument the name of a variable: the word gets the name as a
-text, and the name gets what the word gives. `give` is written that way.
-
-Phrases written one under another, with no body between, share the next body.
+## How it compiles
 
 ### Kinds
 
@@ -238,21 +148,21 @@ own the same way:
 
 ```
 modifier alongside              // on the level of the word before
-    on define in c
+    hook define
         if (self->before) self->word->level = self->before->level;   // in thousandths
 
 statement shout
     words shout A0              // a whole line: shout hello
-    on line in c
+    hook line
         printf("%s\n", self->args[0]); fflush(stdout);
 ```
 
 | Under an entry | Meaning |
 |---|---|
 | `words PATTERN` | how a statement or flag is written; `A0`, `A1`, ... take the words in their places, each up to the next word of the pattern |
-| `on define in c` | a language, modifier or flag: runs when a word is made, before its phrase is read |
-| `on body in c` | a language: runs when the lines below a word are known (`machine` reads its `given` lines here) |
-| `on line in c` | a statement: runs when its line is read |
+| `hook define` | a language, modifier or flag: runs when a word is made, before its phrase is read |
+| `hook body` | a language: runs when the lines below a word are known (`machine` reads its `given` lines here) |
+| `hook line` | a statement: runs when its line is read |
 
 A hook is the body of `void hook(Hook *self)`, written against [src/deflang.h](src/deflang.h): the
 word being made (`level`, `naming`, `blocks`, `leftward`, `does`, `reads`, `versions`), the word
@@ -279,14 +189,6 @@ machine VALUE is a number
 `answers and`, `answers or` and `answers not` are for words that join or turn such questions. A
 library word that calls no def-lang word costs nothing to call, and an error in it is reported at
 the line that uses it.
-
-### Arguments and flags
-
-Arguments are words in capitals (`PERCENT percent of WHOLE`). Flags go in brackets after the
-language: `machine[for SIGN in [>=, >, <=, <]] A SIGN B` makes the four orders from one body.
-
-An abbreviation is in capitals too, so say that it is part of the phrase:
-`def[literal HTML] VALUE as HTML`. An argument that the body never uses is reported as an error.
 
 ### The kernel: def-lang that runs while compiling
 
@@ -347,14 +249,8 @@ and **while**. `forms.def` in `deflang-lib` gives them their phrases.
 
 ## deflang-lib
 
-[deflang-lib](https://github.com/Pedram-A-Keyvani/deflang-lib) is the package of the language's own
-words. The rule: **a word is written in def-lang unless it cannot be**.
-C is for what def-lang is built on (arithmetic, text and list access, the clock, chance)
-and for the few words whose speed matters (`sum of`, `largest of`, comparisons). Words
-that only combine other words, like `average of`, `first of`, `last of`, `random item of`,
-`is between` and `is empty`, are def-lang. One word has one body.
-
-An error inside a library word is reported at the line of the program that used it.
+[deflang-lib](https://github.com/Pedram-A-Keyvani/deflang-lib) is the package of the language's own words. The compiler has none
+of its own, and what they are is in the [guide](../deflang-sample/GUIDE.md).
 
 ## In the editor
 

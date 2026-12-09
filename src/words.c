@@ -147,9 +147,12 @@ static void run(Loading *loading, Slot *slot, Hook *hook) {
 }
 
 /* ---- the entries a library declares */
-static bool is_in_c(Line *line, const char *rest) {
-    if (strcmp(rest, "c")) fail(line, "a hook is written in c");
-    return true;
+/* `hook MOMENT`, alone on its line, with its C below */
+static bool is_hook(Line *line, const char *moment) {
+    const char *rest, *name = form("hook %s", moment);
+    if (!strcmp(line->text, name)) return true;
+    if (starts(line->text, name, &rest)) fail(line, "a hook line is just `hook define`, `hook body` or `hook line`, with its C below");
+    return false;
 }
 static Slot *slot_of(Loading *loading, Line *line) {
     Slot *slot = take(sizeof *slot);
@@ -172,18 +175,18 @@ static void declare(Loading *loading, Line *line, const char *kind, const char *
         if (starts(field->text, "words", &rest)) {
             if (!word) fail(field, "only a statement or a flag is written with `words`");
             entry->words = tokens_of(field, rest);
-        } else if (starts(field->text, "on define in", &rest) && is_in_c(field, rest)) {
-            if (word && !strcmp(kind, "statement")) fail(field, "a statement has `on line`");
+        } else if (is_hook(field, "define")) {
+            if (word && !strcmp(kind, "statement")) fail(field, "a statement has `hook line`");
             entry->define = slot_of(loading, field);
-        } else if (starts(field->text, "on body in", &rest) && is_in_c(field, rest)) {
+        } else if (is_hook(field, "body")) {
             if (strcmp(kind, "language")) fail(field, "only a language reads a body");
             entry->body = slot_of(loading, field);
-        } else if (starts(field->text, "on line in", &rest) && is_in_c(field, rest)) {
-            if (strcmp(kind, "statement")) fail(field, "only a statement has `on line`");
+        } else if (is_hook(field, "line")) {
+            if (strcmp(kind, "statement")) fail(field, "only a statement has `hook line`");
             entry->line = slot_of(loading, field);
-        } else fail(field, "an entry has `words` and hooks: `on define in c`, `on body in c` or `on line in c`");
+        } else fail(field, "an entry has `words` and hooks: `hook define`, `hook body` or `hook line`");
     }
-    if (!strcmp(kind, "statement") && !entry->line) fail(line, "a statement needs `on line in c`");
+    if (!strcmp(kind, "statement") && !entry->line) fail(line, "a statement needs `hook line`");
     push(&loading->entries, entry);
 }
 static bool declared(Loading *loading, Line *line) {
