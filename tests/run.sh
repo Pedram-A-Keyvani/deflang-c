@@ -4,6 +4,8 @@
 # NAME.c lines that the C written for it must contain, NAME.words what `words` lists for it,
 # NAME.read how `read` says its lines are read.
 cd "$(dirname "$0")/programs" || exit 1
+export DEFLANG_TEST_VALUE="hello from the environment"
+unset DEFLANG_TEST_MISSING
 out=$(mktemp) err=$(mktemp)
 trap 'rm -f "$out" "$err"' EXIT
 total=0 failed=0

@@ -1,0 +1,9 @@
+use deflang-lib/console
+use deflang-lib/phrases
+use deflang-lib/text
+
+// DEFLANG_TEST_VALUE is set by tests/run.sh; DEFLANG_TEST_MISSING is not set.
+say the environment "DEFLANG_TEST_VALUE"
+say the environment "DEFLANG_TEST_MISSING"
+say the environment "DEFLANG_TEST_MISSING" or else "fallback"
+say the environment "DEFLANG_TEST_VALUE" or else "fallback"
