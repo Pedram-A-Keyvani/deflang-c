@@ -60,14 +60,27 @@ bool build_c(const char *c, const char *out, const char *flags) {
 }
 
 int main(int count, char **arguments) {
-    if (count < 3 || (strcmp(arguments[1], "run") && strcmp(arguments[1], "build") && strcmp(arguments[1], "c") && strcmp(arguments[1], "kinds") && strcmp(arguments[1], "words") && strcmp(arguments[1], "read"))) {
-        fputs("usage: deflang run|build|c|kinds PROGRAM [OUTPUT]\n       deflang words FILE [--tabs]\n       deflang read FILE\n", stderr);
+    static const char *commands[] = {"run", "build", "c", "kinds", "words", "read", "add", "install", "remove"};
+    bool known = false;
+    for (size_t i = 0; count > 2 && i < sizeof commands / sizeof *commands; i++) known |= !strcmp(arguments[1], commands[i]);
+    bool adds = known && !strcmp(arguments[1], "add"), removes = known && !strcmp(arguments[1], "remove");
+    if (!known || (adds && (count < 4 || count > 5)) || (removes && count != 4)) {
+        fputs("usage: deflang run|c|kinds|words|read PROGRAM\n       deflang build PROGRAM OUTPUT\n"
+              "       deflang add PROGRAM URL [VERSION]\n       deflang remove PROGRAM NAME\n       deflang install PROGRAM\n", stderr);
         return 2;
     }
-    const char *path = arguments[2];
+    const char *app = arguments[2], *path = app;
     struct stat found;
     if (!stat(path, &found) && S_ISDIR(found.st_mode)) path = form("%s/main.def", path);
-    Program *program = load(path, library());
+    if (adds || removes || !strcmp(arguments[1], "install")) {
+        if (access(path, F_OK) && stat(app, &found)) fail(NULL, "there is no %s", app);
+        const char *slash = strrchr(path, '/'), *folder = slash ? copy(path, slash - path) : ".";
+        if (adds) add_library(folder, app, arguments[3], count > 4 ? arguments[4] : NULL, library());
+        else if (removes) remove_library(folder, arguments[3]);
+        else install_libraries(folder, app);
+        return fflush(stdout) != 0;
+    }
+    Program *program = load(path, app, library());
     if (!strcmp(arguments[1], "words")) {
         list_words(program, count > 3 && !strcmp(arguments[3], "--tabs"));
         return fflush(stdout) != 0;

@@ -17,7 +17,7 @@ typedef struct {
     Slot *define, *body, *line;
     Source *home;            /* the file that declared it: it reaches that file and those that use it */
 } Entry;
-typedef struct { Program *program; const char *libraries; List loaded; List entries, pending; int slots; Word *last; /* the word defined last */ } Loading;
+typedef struct { Program *program; const char *libraries; List loaded; List entries, pending; int slots; Word *last; /* the word defined last */ const char *app, *app_folder; } Loading;
 
 bool is_slot(const char *text, int *number) {
     if (text[0] != 'A' || text[1] < '0' || text[1] > '7' || text[2]) return false;
@@ -208,9 +208,24 @@ static bool uses(const Source *from, const Source *home) {
 static bool reaches(const Entry *entry, const Line *line) {
     return !line || uses(line->source, entry->home) || (line->also && uses(line->also, entry->home));
 }
+/* the folder of the installed library a file is in, or NULL */
+static const char *installed_root(const char *path) {
+    const char *cache = realpath(library_cache(), NULL), *whole = realpath(path, NULL);
+    size_t length = cache ? strlen(cache) : 0;
+    if (!length || !whole || strncmp(whole, cache, length) || whole[length] != '/') return NULL;
+    const char *slash = strchr(whole + length + 1, '/');
+    return slash ? copy(whole, slash - whole) : NULL;
+}
 /* what to `use` for a file: a file in a folder of the libraries goes by the folder's name */
 const char *use_name(const char *libraries, const char *path) {
     const char *root = realpath(libraries, NULL), *name = strrchr(path, '/') + 1;
+    const char *installed = installed_root(path);
+    if (installed) {
+        const char *inside = realpath(path, NULL) + strlen(installed) + 1, *slash = strchr(inside, '/');
+        if (slash) return copy(inside, slash - inside);
+        const char *folder = strrchr(installed, '/') + 1;
+        return copy(folder, strcspn(folder, "@"));
+    }
     size_t length = root ? strlen(root) : 0;
     if (length && !strncmp(path, root, length) && path[length] == '/') {
         const char *inside = path + length + 1, *slash = strchr(inside, '/');
@@ -302,36 +317,52 @@ static List files_in(const char *folder) {
     }
     return files;
 }
-/* The files `NAME` means for a line: NAME.def, beside the line's file or in the libraries, or
- * every file of the folder NAME in either. Folders of one name add up; anything else that has
- * the name twice is an error. A file never means itself. */
+/* The files `NAME` means for a line: NAME.def, beside the line's file or in deflang-lib, or
+ * every file of the folder NAME in either; or the library NAME (or NAME/PART) that the libs.txt
+ * of the app, or of the line's own library, lists. A folder in a listed library adds to the
+ * folder of the same name. Anything else that has a name twice is an error. A file never means
+ * itself. */
+typedef struct { const char *self, *name; const Line *line; const char *file, *folder; List files; } Search;
+static void has_file(Search *search, const char *path) {
+    const char *whole = realpath(path, NULL);
+    if (!whole || !strcmp(whole, search->self)) return;
+    if (search->file || search->folder) fail(search->line, "two libraries are called %s: %s and %s", search->name, search->file ? search->file : search->folder, path);
+    search->file = path;
+    push(&search->files, (void *)path);
+}
+static void has_folder(Search *search, const char *folder) {
+    List found = files_in(folder);
+    for (size_t f = 0; f < found.length; f++) {
+        if (!strcmp(realpath(found.at[f], NULL), search->self)) continue;
+        if (search->file) fail(search->line, "two libraries are called %s: %s and %s", search->name, search->file, folder);
+        search->folder = folder;
+        push(&search->files, found.at[f]);
+    }
+}
 static List named(Loading *loading, const Line *line, const char *name) {
     const char *slash = strrchr(line->file, '/');
     const char *here = slash ? copy(line->file, slash - line->file) : ".";
     const char *places[] = {here, loading->libraries};
-    const char *self = realpath(line->file, NULL), *seen = NULL, *file = NULL, *folder = NULL;
-    List files = {0};
+    const char *seen = NULL, *own = installed_root(line->file);
+    Search search = {realpath(line->file, NULL), name, line, NULL, NULL, {0}};
     for (int i = 0; i < 2; i++) {
         const char *place = realpath(places[i], NULL);
         if (!place || (seen && !strcmp(seen, place))) continue;
         seen = place;
-        const char *path = form("%s/%s.def", places[i], name), *whole = realpath(path, NULL);
-        if (whole && strcmp(whole, self)) {
-            if (file || folder) fail(line, "two libraries are called %s: %s and %s", name, file ? file : folder, path);
-            file = path;
-            push(&files, (void *)path);
-        }
-        const char *inside = form("%s/%s", places[i], name);
-        List held = files_in(inside);
-        for (size_t f = 0; f < held.length; f++) {
-            if (!strcmp(realpath(held.at[f], NULL), self)) continue;
-            if (file) fail(line, "two libraries are called %s: %s and %s", name, file, inside);
-            folder = inside;
-            push(&files, held.at[f]);
-        }
+        has_file(&search, form("%s/%s.def", places[i], name));
+        has_folder(&search, form("%s/%s", places[i], name));
     }
-    if (!files.length) fail(line, "there is no library %s", name);
-    return files;
+    const char *part = strchr(name, '/'), *first = part ? copy(name, part - name) : name;
+    List installed = installed_folders(own ? own : loading->app_folder, loading->app);
+    for (size_t i = 0; i < installed.length; i++) {
+        const Installed *library = installed.at[i];
+        if (!strcmp(library->name, first)) {
+            if (part) has_file(&search, form("%s/%s.def", library->folder, part + 1));
+            has_folder(&search, part ? form("%s/%s", library->folder, part + 1) : library->folder);
+        } else has_folder(&search, form("%s/%s", library->folder, name));
+    }
+    if (!search.files.length) fail(line, "there is no library %s", name);
+    return search.files;
 }
 static void use(Loading *loading, Line *line, const char *name) {
     /* `use NAME from FILE`, `use NAME as OTHER from FILE`: one shared name of the file, no words */
@@ -748,7 +779,7 @@ void list_words(Program *program, bool tabbed) {
 }
 
 Program *load_all(const char *libraries) {
-    Loading loading = {take(sizeof(Program)), libraries, {0}, {0}, {0}, 0, NULL};
+    Loading loading = {take(sizeof(Program)), libraries, {0}, {0}, {0}, 0, NULL, "", libraries};
     loading.program->libraries = libraries;
     loading.program->state = loading.program->told = "";
     struct dirent **found;
@@ -761,8 +792,10 @@ Program *load_all(const char *libraries) {
     return loading.program;
 }
 
-Program *load(const char *file, const char *libraries) {
-    Loading loading = {take(sizeof(Program)), libraries, {0}, {0}, {0}, 0, NULL};
+Program *load(const char *file, const char *app, const char *libraries) {
+    const char *slash = strrchr(file, '/');
+    Loading loading = {take(sizeof(Program)), libraries, {0}, {0}, {0}, 0, NULL, app, slash ? copy(file, slash - file) : "."};
+    check_installed(loading.app_folder, app);
     loading.program->libraries = libraries;
     loading.program->state = loading.program->told = "";
     loading.program->top = load_file(&loading, file, true);

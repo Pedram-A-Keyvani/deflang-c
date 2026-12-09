@@ -36,8 +36,12 @@ static const char *quoted(const char *text) {
     return out.at;
 }
 static bool in_library(Writer *w, const char *file) {
-    size_t folder = strlen(w->program->libraries);
-    return !strncmp(file, w->program->libraries, folder) && file[folder] == '/';
+    const char *folders[] = {w->program->libraries, library_cache()};
+    for (int i = 0; i < 2; i++) {
+        size_t folder = strlen(folders[i]);
+        if (!strncmp(file, folders[i], folder) && file[folder] == '/') return true;
+    }
+    return false;
 }
 static const char *site(Writer *w) {
     if (w->through) return "where"; /* an error is reported where this word is used */

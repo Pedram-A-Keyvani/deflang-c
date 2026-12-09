@@ -28,6 +28,9 @@ Every command is `deflang COMMAND PROGRAM`. PROGRAM is a `.def` file, or a folde
 | `deflang kinds PROGRAM` | shows the kinds of value it worked out |
 | `deflang words PROGRAM` | lists every phrase its lines are read with, and where it is |
 | `deflang read PROGRAM` | shows how each line is grouped, for the editor |
+| `deflang add PROGRAM URL [VERSION]` | adds a library from a git repository |
+| `deflang install PROGRAM` | fetches the libraries the app lists |
+| `deflang remove PROGRAM NAME` | takes a library off the app's list |
 
 Sample programs are in [deflang-sample](https://github.com/Pedram-A-Keyvani/deflang-sample).
 To test the compiler: `make -C deflang-c check`.
@@ -139,6 +142,32 @@ the folder `NAME`:
   library's flags and yours.
 - Anything else that has a name twice is an error, as is a flag, modifier, statement or
   language declared twice.
+
+### Libraries from others
+
+A library is a git repository of `.def` files. Its name is the repository's.
+
+```console
+deflang add my-app https://github.com/someone/shapes.git v1.2
+```
+
+This writes the app's `libs.txt`, which you keep with the app:
+
+```
+shapes https://github.com/someone/shapes.git v1.2 3f9a1c7d...
+```
+
+Then `use shapes` gives all the files at the top of the library, and `use shapes/circle` one of
+them. Its `flags/`, `languages/`, `modifiers/` and `statements/` folders add to `use flags` and
+the others. `VERSION` is a tag, branch or commit; without one it is the newest commit. The
+commit written down is what everyone gets, even if the tag moves. Add again to change it.
+
+- Each commit is kept once, in `~/.deflang/libs/` (or `DEFLANG_LIBS`).
+- A library that needs others has its own `libs.txt`. An app gets one version of each: two
+  different ones stop with an error.
+- `run` and `build` never fetch. After cloning an app, say `deflang install my-app`.
+
+**A library can run C on your machine while your app compiles.** Add only what you trust.
 
 ### Which word reads a line
 

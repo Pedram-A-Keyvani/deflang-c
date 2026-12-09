@@ -89,7 +89,7 @@ typedef struct {
 const char *level_text(int level); /* as written, `2.5`; empty for none */
 /* a name that words share while the app runs: one C variable */
 typedef struct { const char *name; struct Source *home; unsigned kinds; int number; bool set_by_words; } Global;
-Program *load(const char *file, const char *libraries);
+Program *load(const char *file, const char *app, const char *libraries);
 /* writes every phrase the file's lines are read with: tabbed for a tool, else to be read */
 void list_words(Program *program, bool tabbed);
 Program *load_all(const char *libraries); /* every library, to say which one a line wants */
@@ -186,6 +186,14 @@ char *translate(Program *program);
 Line *line_of(const Line *where, const char *text);
 /* what `lines` say, run with `self` made of the records of `state`; `program->told` is set */
 const char *compile_time(Program *program, const Line *where, List lines, const char *state);
+/* get.c: libraries fetched from git repositories */
+typedef struct { const char *name, *folder; } Installed;
+const char *library_cache(void);
+List installed_folders(const char *owner, const char *app); /* of Installed: what the folder's libs.txt lists */
+void check_installed(const char *folder, const char *app);
+void install_libraries(const char *folder, const char *app);
+void add_library(const char *folder, const char *app, const char *url, const char *version, const char *libraries);
+void remove_library(const char *folder, const char *name);
 const char *use_name(const char *libraries, const char *path); /* words.c */
 bool build_c(const char *c, const char *out, const char *flags); /* main.c */
 #define HASH 14695981039346656037ull
