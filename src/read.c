@@ -384,17 +384,16 @@ static Reading read_whole(Program *program, Scope *scope, Line *line, Statement 
     return r;
 }
 /* adds `use X` for each file whose words the reading takes and the line's file does not use */
-static void missing(const Line *line, const Node *node, Text *needed) {
+static void missing(const char *libraries, const Line *line, const Node *node, Text *needed) {
     if (!node) return;
     const char *path = node->word ? node->word->line->source->path : NULL;
     bool used = path && !strcmp(path, line->source->path);
     for (size_t i = 0; path && i < line->source->uses.length; i++) used |= !strcmp(((Source *)line->source->uses.at[i])->path, path);
     if (path && !used) {
-        const char *name = strrchr(path, '/') + 1;
-        const char *use = form("`use %.*s`", (int)(strlen(name) - 4), name);
+        const char *use = form("`use %s`", use_name(libraries, path));
         if (!needed->length || !strstr(needed->at, use)) add(needed, "%s%s", needed->length ? " and " : "", use);
     }
-    for (int i = 0; i < node->length; i++) missing(line, node->at[i], needed);
+    for (int i = 0; i < node->length; i++) missing(libraries, line, node->at[i], needed);
 }
 
 /* reads the line again with every word of `program`, and says which files it took */
@@ -410,7 +409,7 @@ static void wanted(Program *program, const Scope *scope, Line *line, Text *neede
     line->sees_all = true;
     read_whole(program, &more, line, &tried);
     line->sees_all = false;
-    if (tried.node) missing(line, tried.node, needed);
+    if (tried.node) missing(program->libraries, line, tried.node, needed);
 }
 
 static List statements(Program *program, List *lines, Scope *scope) {

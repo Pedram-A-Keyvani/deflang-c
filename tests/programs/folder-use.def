@@ -1,0 +1,5 @@
+use figures
+use console
+
+say a circle
+say a square

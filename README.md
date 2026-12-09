@@ -126,7 +126,19 @@ with its own words, whatever the program loads. A line that wants a word from el
 which: ``cannot read this line without `use math` ``.
 
 The same goes for the words a file is *written* with: a file that defines words says
-`use languages`, and `use modifiers`, `statements` or `flags` for `naming`, `cshared` or `[level ...]`.
+`use languages`, and `use modifiers`, `statement` or `flag` for `naming`, `cshared` or `[level ...]`.
+
+### What `use` finds
+
+`use NAME` looks beside the file that says it, and in `deflang-lib`, for the file `NAME.def` or
+the folder `NAME`:
+
+- A folder gives all of its `.def` files (not a `main.def`, which is a program).
+  `use NAME/PART` gives one of them.
+- Folders of one name add up: with a `flags/` folder beside your program, `use flags` gives the
+  library's flags and yours.
+- Anything else that has a name twice is an error, as is a flag, modifier, statement or
+  language declared twice.
 
 ### Which word reads a line
 
@@ -165,7 +177,7 @@ a number or a truth, it becomes a plain C one.
 
 The kernel reads `use` and four words that declare an entry: `language`, `modifier`, `statement`
 and `flag`. Everything else on a line (`def`, `machine`, `naming`, `cshared`, `[for ... in]`,
-`kernel set`) is declared in `deflang-lib` (`languages.def`, `modifiers.def`, `statements.def`, `flags.def`), and what it does is the
+`kernel set`) is declared in `deflang-lib` (the folders `languages/`, `modifiers/`, `statements/` and `flags/`), and what it does is the
 **C of its hooks**: ordinary C that the kernel runs while it reads the library, and that can read
 and change anything the kernel keeps about the word or line. A library, or a program, declares its
 own the same way:

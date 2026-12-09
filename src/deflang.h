@@ -186,6 +186,7 @@ char *translate(Program *program);
 Line *line_of(const Line *where, const char *text);
 /* what `lines` say, run with `self` made of the records of `state`; `program->told` is set */
 const char *compile_time(Program *program, const Line *where, List lines, const char *state);
+const char *use_name(const char *libraries, const char *path); /* words.c */
 bool build_c(const char *c, const char *out, const char *flags); /* main.c */
 #define HASH 14695981039346656037ull
 unsigned long long hash_of(const char *text, unsigned long long hash); /* hooks.c */

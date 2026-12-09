@@ -1,0 +1,2 @@
+./clashing/inside.def, line 1: two libraries are called twice: ./clashing/twice.def and ./clashing/twice
+    use twice

@@ -208,9 +208,18 @@ static bool uses(const Source *from, const Source *home) {
 static bool reaches(const Entry *entry, const Line *line) {
     return !line || uses(line->source, entry->home) || (line->also && uses(line->also, entry->home));
 }
-static _Noreturn void unused(const Line *line, const Entry *entry) {
-    const char *name = strrchr(entry->home->path, '/') + 1;
-    fail(line, "cannot read this line without `use %.*s`", (int)(strlen(name) - 4), name);
+/* what to `use` for a file: a file in a folder of the libraries goes by the folder's name */
+const char *use_name(const char *libraries, const char *path) {
+    const char *root = realpath(libraries, NULL), *name = strrchr(path, '/') + 1;
+    size_t length = root ? strlen(root) : 0;
+    if (length && !strncmp(path, root, length) && path[length] == '/') {
+        const char *inside = path + length + 1, *slash = strchr(inside, '/');
+        if (slash) return copy(inside, slash - inside);
+    }
+    return copy(name, strlen(name) - 4);
+}
+static _Noreturn void unused(const char *libraries, const Line *line, const Entry *entry) {
+    fail(line, "cannot read this line without `use %s`", use_name(libraries, entry->home->path));
 }
 
 static Entry *entry_of(Loading *loading, const Line *line, const char *kind, const char *text, const char **rest) {
@@ -276,10 +285,55 @@ const char *reaching(const char *text, const char *name) {
         if (at[length] == '[' && (at == text || !is_name_char(at[-1]))) return at;
     return NULL;
 }
-static void use(Loading *loading, Line *line, const char *name) {
+static bool held(const List *list, const void *item) {
+    for (size_t i = 0; i < list->length; i++)
+        if (list->at[i] == item) return true;
+    return false;
+}
+/* the .def files of a folder, in order; a main.def marks a program, so it is not one of them */
+static List files_in(const char *folder) {
+    List files = {0};
+    struct dirent **found;
+    int count = scandir(folder, &found, NULL, alphasort);
+    for (int i = 0; i < count; i++) {
+        const char *name = found[i]->d_name;
+        size_t length = strlen(name);
+        if (length > 4 && !strcmp(name + length - 4, ".def") && strcmp(name, "main.def")) push(&files, (void *)form("%s/%s", folder, name));
+    }
+    return files;
+}
+/* The files `NAME` means for a line: NAME.def, beside the line's file or in the libraries, or
+ * every file of the folder NAME in either. Folders of one name add up; anything else that has
+ * the name twice is an error. A file never means itself. */
+static List named(Loading *loading, const Line *line, const char *name) {
     const char *slash = strrchr(line->file, '/');
     const char *here = slash ? copy(line->file, slash - line->file) : ".";
     const char *places[] = {here, loading->libraries};
+    const char *self = realpath(line->file, NULL), *seen = NULL, *file = NULL, *folder = NULL;
+    List files = {0};
+    for (int i = 0; i < 2; i++) {
+        const char *place = realpath(places[i], NULL);
+        if (!place || (seen && !strcmp(seen, place))) continue;
+        seen = place;
+        const char *path = form("%s/%s.def", places[i], name), *whole = realpath(path, NULL);
+        if (whole && strcmp(whole, self)) {
+            if (file || folder) fail(line, "two libraries are called %s: %s and %s", name, file ? file : folder, path);
+            file = path;
+            push(&files, (void *)path);
+        }
+        const char *inside = form("%s/%s", places[i], name);
+        List held = files_in(inside);
+        for (size_t f = 0; f < held.length; f++) {
+            if (!strcmp(realpath(held.at[f], NULL), self)) continue;
+            if (file) fail(line, "two libraries are called %s: %s and %s", name, file, inside);
+            folder = inside;
+            push(&files, held.at[f]);
+        }
+    }
+    if (!files.length) fail(line, "there is no library %s", name);
+    return files;
+}
+static void use(Loading *loading, Line *line, const char *name) {
     /* `use NAME from FILE`, `use NAME as OTHER from FILE`: one shared name of the file, no words */
     const char *from = strstr(name, " from ");
     if (from) {
@@ -287,27 +341,28 @@ static void use(Loading *loading, Line *line, const char *name) {
         bool renamed = said.length == 3 && !strcmp(said.at[1].text, "as");
         if (said.length != 1 && !renamed) fail(line, "write `use NAME from FILE` or `use NAME as OTHER from FILE`");
         const char *wanted = said.at[0].text, *as = said.at[renamed ? 2 : 0].text, *file = from + strlen(" from ");
-        for (int i = 0; i < 2; i++) {
-            const char *path = form("%s/%s.def", places[i], file);
-            if (!strcmp(path, line->file) || access(path, R_OK)) continue;
-            Source *source = load_file(loading, path, false);
-            Global *found = NULL;
+        List files = named(loading, line, file);
+        Global *found = NULL;
+        for (size_t f = 0; f < files.length; f++) {
+            Source *source = load_file(loading, files.at[f], false);
             for (size_t g = 0; g < loading->program->globals.length; g++) {
                 Global *global = loading->program->globals.at[g];
-                if (global->home == source && !strcmp(global->name, wanted)) found = global;
+                if (global->home == source && !strcmp(global->name, wanted)) {
+                    if (found && found != global) fail(line, "%s shares `%s` twice", file, wanted);
+                    found = global;
+                }
                 if (global->home == line->source && !strcmp(global->name, as)) fail(line, "this file shares a `%s` already: write `use %s as OTHER from %s`", as, wanted, file);
             }
-            if (!found) fail(line, "%s shares no `%s`", file, wanted);
-            for (size_t t = 0; t < line->source->takes.length; t++) {
-                const Take *taken = line->source->takes.at[t];
-                if (!strcmp(taken->name, as) && taken->global != found) fail(line, "`%s` is taken already: write `use %s as OTHER from %s`", as, wanted, file);
-            }
-            Take *made = take(sizeof *made);
-            *made = (Take){as, found};
-            push(&line->source->takes, made);
-            return;
         }
-        fail(line, "there is no library %s", file);
+        if (!found) fail(line, "%s shares no `%s`", file, wanted);
+        for (size_t t = 0; t < line->source->takes.length; t++) {
+            const Take *taken = line->source->takes.at[t];
+            if (!strcmp(taken->name, as) && taken->global != found) fail(line, "`%s` is taken already: write `use %s as OTHER from %s`", as, wanted, file);
+        }
+        Take *made = take(sizeof *made);
+        *made = (Take){as, found};
+        push(&line->source->takes, made);
+        return;
     }
     /* `use kernel`, `use kernel as NAME`: the file reaches the kernel by that name */
     const char *called;
@@ -317,16 +372,25 @@ static void use(Loading *loading, Line *line, const char *name) {
         for (const char *c = as; *c; c++)
             if (!is_name_char(*c)) fail(line, "write `use kernel` or `use kernel as NAME`, with one word for NAME");
         line->source->kernel = as;
-        places[0] = loading->libraries, name = "kernel";
+        push(&line->source->uses, load_file(loading, form("%s/kernel.def", loading->libraries), false));
+        return;
     }
-    for (int i = 0; i < 2; i++) {
-        const char *path = form("%s/%s.def", places[i], name);
-        if (strcmp(path, line->file) && !access(path, R_OK)) {
-            push(&line->source->uses, load_file(loading, path, false));
-            return;
+    List files = named(loading, line, name), used = {0};
+    for (size_t f = 0; f < files.length; f++) {
+        Source *source = load_file(loading, files.at[f], false);
+        push(&used, source);
+        push(&line->source->uses, source);
+    }
+    /* what one file of a folder declares, another may not declare again */
+    for (size_t i = 0; i < loading->entries.length; i++) {
+        const Entry *first = loading->entries.at[i];
+        if (!held(&used, first->home)) continue;
+        for (size_t j = i + 1; j < loading->entries.length; j++) {
+            const Entry *second = loading->entries.at[j];
+            if (second->home != first->home && held(&used, second->home) && !strcmp(first->kind, second->kind) && !strcmp(first->name, second->name))
+                fail(line, "`%s %s` is declared in %s and in %s", first->kind, first->name, first->home->path, second->home->path);
         }
     }
-    fail(line, "there is no library %s", name);
 }
 
 static bool mentioned(const List *lines, const char *name) {
@@ -555,7 +619,7 @@ static Source *load_file(Loading *loading, const char *path, bool is_program) {
             }
             Entry *other = entry_of(loading, NULL, "language", at, &after);
             if (other && !reaches(other, line)) hidden = other;
-            if (other && hidden) unused(line, hidden);
+            if (other && hidden) unused(loading->libraries, line, hidden);
         }
         Hook hook = {program, line, NULL, loading->last, NULL, {0}, {0}, is_program, false};
         if (!language) {
@@ -563,7 +627,7 @@ static Source *load_file(Loading *loading, const char *path, bool is_program) {
             Entry *statement = written_by(loading, line, "statement", line, &hook);
             if (!statement && !is_program) {
                 Entry *hidden = written_by(loading, NULL, "statement", line, &hook);
-                if (hidden) unused(line, hidden);
+                if (hidden) unused(loading->libraries, line, hidden);
             }
             if (statement) run(loading, statement->line, &hook);
             if (statement && !hook.declined) {
@@ -610,7 +674,7 @@ static Source *load_file(Loading *loading, const char *path, bool is_program) {
                     Entry *flag = written_by(loading, written, "flag", written, &hook);
                     if (!flag) {
                         Entry *hidden = written_by(loading, NULL, "flag", written, &hook);
-                        if (hidden) unused(line, hidden);
+                        if (hidden) unused(loading->libraries, line, hidden);
                         fail(line, "there is no flag `%s`", one);
                     }
                     /* the line without this flag, which a flag may repeat or change */
@@ -689,10 +753,10 @@ Program *load_all(const char *libraries) {
     loading.program->state = loading.program->told = "";
     struct dirent **found;
     int count = scandir(libraries, &found, NULL, alphasort);
-    for (int i = 0; i < count; i++) {
-        const char *name = found[i]->d_name;
-        size_t length = strlen(name);
-        if (length > 4 && !strcmp(name + length - 4, ".def")) load_file(&loading, form("%s/%s", libraries, name), false);
+    for (int i = -1; i < count; i++) { /* the folder itself, then each folder in it */
+        if (i >= 0 && found[i]->d_name[0] == '.') continue;
+        List files = files_in(i < 0 ? libraries : form("%s/%s", libraries, found[i]->d_name));
+        for (size_t f = 0; f < files.length; f++) load_file(&loading, files.at[f], false);
     }
     return loading.program;
 }
