@@ -1,6 +1,6 @@
 // What a library borrows is not passed on to the file that uses it.
 use reach/shapes
-use deflang-lib/console
+use lib/console
 
 say area of 3
 say 2 * 3

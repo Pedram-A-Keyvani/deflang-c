@@ -1,11 +1,11 @@
-use deflang-lib/forms
-use deflang-lib/console
-use deflang-lib/comparison
-use deflang-lib/tables
-use deflang-lib/math
-use deflang-lib/kinds
-use deflang-lib/formats
-use deflang-lib/number-words
+use lib/forms
+use lib/console
+use lib/comparison
+use lib/tables
+use lib/math
+use lib/kinds
+use lib/formats
+use lib/number-words
 
 say 8000 is a whole number
 say 0.5 is a whole number

@@ -1,12 +1,12 @@
 // A parameter hides a shared name, and `shared is 3` sets a name.
-use deflang-lib/languages
-use deflang-lib/statements
-use deflang-lib/forms
-use deflang-lib/console
-use deflang-lib/math
-use deflang-lib/lists
-use deflang-lib/joined
-use deflang-lib/tables
+use lib/languages
+use lib/statements
+use lib/forms
+use lib/console
+use lib/math
+use lib/lists
+use lib/joined
+use lib/tables
 
 shared n is 7
 

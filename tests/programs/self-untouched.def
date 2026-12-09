@@ -1,6 +1,6 @@
 // A file that does not use the one that made the change reads as before.
 use views/usual
-use deflang-lib/math
-use deflang-lib/console
+use lib/math
+use lib/console
 
 say 1 + 2 * 3

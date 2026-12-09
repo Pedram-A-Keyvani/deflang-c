@@ -1,6 +1,6 @@
-use deflang-lib/console
-use deflang-lib/joined
-use deflang-lib/math
+use lib/console
+use lib/joined
+use lib/math
 
 give weight
 give name

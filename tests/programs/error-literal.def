@@ -1,5 +1,5 @@
-use deflang-lib/languages
-use deflang-lib/console
+use lib/languages
+use lib/console
 
 def VALUE as HTML
     "<p>" VALUE

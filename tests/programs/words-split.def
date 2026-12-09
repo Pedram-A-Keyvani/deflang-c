@@ -1,11 +1,11 @@
 // Words of many lengths, past eight bytes, with letters and spaces beyond ASCII.
-use deflang-lib/languages
-use deflang-lib/forms
-use deflang-lib/console
-use deflang-lib/math
-use deflang-lib/text
-use deflang-lib/joined
-use deflang-lib/lists
+use lib/languages
+use lib/forms
+use lib/console
+use lib/math
+use lib/text
+use lib/joined
+use lib/lists
 
 found is words of "a abcdefgh abcdefghi abcdefghij abcdefgh a café cafés one two　three abcdefghi! abcdefghi"
 say count of found

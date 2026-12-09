@@ -29,19 +29,23 @@ cp -r "$lib" "git/$LIB.git" && rm -rf "git/$LIB.git/.git"
 git -C "git/$LIB.git" init -q && publish "git/$LIB.git" v0.1.0
 
 repo example.test/base
-printf 'package example.test/base\nneeds %s v0.1.0\n' $LIB > git/example.test/base.git/package.txt
-printf 'use deflang-lib/languages\n\ndef a side\n    "side"\n' > git/example.test/base.git/side.def
+printf 'needs %s v0.1.0 as lib\n' $LIB > git/example.test/base.git/package.txt
+printf 'use lib/languages\n\ndef a side\n    "side"\n' > git/example.test/base.git/side.def
 publish git/example.test/base.git v1.0.0
 
 repo example.test/shapes
-printf 'package example.test/shapes\nneeds %s v0.1.0\nneeds example.test/base v1.0.0\n' $LIB > git/example.test/shapes.git/package.txt
-printf 'use deflang-lib/languages\nuse deflang-lib/joined\nuse base/side\n\ndef a square\n    "square " a side\n' > git/example.test/shapes.git/flat.def
+printf 'needs %s v0.1.0 as lib\nneeds example.test/base v1.0.0 as base\n' $LIB > git/example.test/shapes.git/package.txt
+printf 'use lib/languages\nuse lib/joined\nuse base/side\n\ndef a square\n    "square " a side\n' > git/example.test/shapes.git/flat.def
 publish git/example.test/shapes.git v1.0.0
 
 check new "$LIB" "$deflang" new app
 check new-files "Hello world!" "$deflang" run app
 check new-sum "$LIB v0.1.0" cat app/package.sum
-printf 'use deflang-lib/languages\nuse deflang-lib/console\nuse shapes/flat\n\nsay a square\n' > app/main.def
+check new-start "start app.def" cat app/package.txt
+check run-here "Hello world!" sh -c 'cd app && "$0" run' "$deflang"
+check list-here "$LIB" sh -c 'cd app && "$0" list' "$deflang"
+check no-start "has no \`start FILE\` line" sh -c 'mkdir -p nostart && printf "// nothing\n" > nostart/package.txt && "$0" run nostart' "$deflang"
+printf 'use lib/languages\nuse lib/console\nuse shapes/flat\n\nsay a square\n' > app/app.def
 check not-listed "is its package in package.txt" "$deflang" run app
 check add "example.test/shapes v1.0.0" "$deflang" add app example.test/shapes
 check runs "square side" "$deflang" run app
@@ -49,8 +53,7 @@ check list "example.test/base	v1.0.0" "$deflang" list app
 check sum "example.test/base v1.0.0" cat app/package.sum
 
 # a newer version of a package, asked for by the app: the highest wins
-printf 'use deflang-lib/languages\n\ndef a side\n    "edge"\n' > git/example.test/base.git/side.def
-sed -i 's/needs example.test\/base v1.0.0//' git/example.test/base.git/package.txt
+printf 'use lib/languages\n\ndef a side\n    "edge"\n' > git/example.test/base.git/side.def
 publish git/example.test/base.git v1.2.0
 check newest "example.test/base v1.2.0" "$deflang" add app example.test/base
 check newest-runs "square edge" "$deflang" run app
@@ -79,5 +82,9 @@ check removed-gone "there is no library" "$deflang" run app
 check sum-shrinks "2" sh -c 'grep -c . app/package.sum || true'
 check not-needed "needs no example.test/shapes" "$deflang" remove app example.test/shapes
 
+# names are the app's: `as` is required, a name is used once, `--as` chooses one
+check as-needed "a line is" sh -c 'printf "needs example.test/shapes v1.0.0\n" > bare.txt && mkdir -p bare && mv bare.txt bare/package.txt && "$0" list bare' "$deflang"
+check as-twice "is the name of" sh -c 'mkdir -p twice && printf "needs example.test/shapes v1.0.0 as x\nneeds example.test/base v1.0.0 as x\n" > twice/package.txt && "$0" list twice' "$deflang"
+check add-as "as geometry" sh -c '"$0" add app example.test/shapes --as geometry >/dev/null 2>&1; "$0" add app example.test/shapes@v1.0.0 >/dev/null 2>&1; cat app/package.txt' "$deflang"
 echo "$total package checks, $failed failed"
 [ $failed = 0 ]

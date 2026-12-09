@@ -19,13 +19,13 @@ from packages, which an app lists (see [Packages](#packages)).
 ## Start
 
 ```console
-deflang new my-app       # my-app/package.txt, package.sum and a main.def
+deflang new my-app       # my-app/package.txt, package.sum and my-app.def
 deflang run my-app
 ```
 
 ## Commands
 
-Every command is `deflang COMMAND PROGRAM`. PROGRAM is a `.def` file, or a folder with a `main.def` (the app).
+Every command is `deflang COMMAND PROGRAM`. PROGRAM is a `.def` file, or a folder with a `package.txt` that has a `start` line (the app). Left out, it is the app in the current folder: `deflang run`, `deflang install`.
 
 | Command | Does |
 |---|---|
@@ -35,7 +35,7 @@ Every command is `deflang COMMAND PROGRAM`. PROGRAM is a `.def` file, or a folde
 | `deflang kinds PROGRAM` | shows the kinds of value it worked out |
 | `deflang words PROGRAM` | lists every phrase its lines are read with, and where it is |
 | `deflang read PROGRAM` | shows how each line is grouped, for the editor |
-| `deflang new PROGRAM` | makes a folder with a `package.txt` and a `main.def` |
+| `deflang new FOLDER` | makes a folder with a `package.txt` and the file it starts in |
 | `deflang add PROGRAM PACKAGE[@VERSION]` | adds a package to the app |
 | `deflang remove PROGRAM PACKAGE` | takes a package off the app |
 | `deflang install PROGRAM` | fetches the packages the app needs |
@@ -49,11 +49,11 @@ To test the compiler: `make -C deflang-c check`.
 A program is a file of lines. `use` brings in a library: a file of words, in a package the app lists.
 
 ```
-use deflang-lib/languages      // to write `def`
-use deflang-lib/forms          // is, if ... otherwise
-use deflang-lib/console        // give, say
-use deflang-lib/comparison     // <
-use deflang-lib/math           // + -
+use lib/languages      // to write `def`
+use lib/forms          // is, if ... otherwise
+use lib/console        // give, say
+use lib/comparison     // <
+use lib/math           // + -
 
 def fibonacci NUMBER
     lower is NUMBER - 1
@@ -106,10 +106,10 @@ for `dl_error(where, ...)`. A `cshared` block holds C that words share.
 ### Shared names
 
 A name belongs to the body that sets it. For data that words share while the app runs, declare it
-once with `shared` (from `deflang-lib/statements`):
+once with `shared` (from `lib/statements`):
 
 ```
-use deflang-lib/statements
+use lib/statements
 
 shared total is 0
 
@@ -132,27 +132,26 @@ kernel, which is looked up while compiling.
 ### What a file can see
 
 A file's lines are read with the words it defines and the words of the files it `use`s, **not**
-with what those use in turn. If `shapes.def` uses `deflang-lib/math`, a program that uses `shapes` gets its
-words, and still has to `use deflang-lib/math` before writing `2 * 3`. A library's lines are likewise read
+with what those use in turn. If `shapes.def` uses `lib/math`, a program that uses `shapes` gets its
+words, and still has to `use lib/math` before writing `2 * 3`. A library's lines are likewise read
 with its own words, whatever the program loads. A line that wants a word from elsewhere says
-which: ``cannot read this line without `use deflang-lib/math` ``.
+which: ``cannot read this line without `use lib/math` ``.
 
 The same goes for the words a file is *written* with: a file that defines words says
-`use deflang-lib/languages`, and `deflang-lib/modifiers`, `statements` or `flags` for `naming`, `cshared` or `[level ...]`.
+`use lib/languages`, and `lib/modifiers`, `statements` or `flags` for `naming`, `cshared` or `[level ...]`.
 
 ### What `use` finds
 
 `use NAME` brings in the file `NAME.def`, or all the files of the folder `NAME`, beside the file
-that says it or at the top of its package. A package is a folder with a `package.txt`, and the top
-of an app is the nearest folder with a `main.def`, so a file in `components/` can `use server`.
+that says it or at the top of its package. The top
+of an app is the nearest folder with a `package.txt`, so a file in `components/` can `use server`.
 
 `use PACKAGE/NAME` brings in a library of a package that the file's own package needs. PACKAGE is
-the package's address or its last word: `use deflang-lib/math`. `use PACKAGE` alone brings in every
+the name its `needs ... as NAME` line gives: `use lib/math`. `use PACKAGE` alone brings in every
 file at its top. A file in a package may use only the packages in that package's own `package.txt`.
 
-- A folder gives all of its `.def` files (not a `main.def`, which is a program).
+- A folder gives all of its `.def` files (not the file its package starts in, which is a program).
 - A name found twice is an error, as is a flag, modifier, statement or language declared twice.
-- Two packages with the same last word: write the whole address.
 
 ## Packages
 
@@ -162,16 +161,19 @@ up to: this follows Go's modules.
 
 ```
 // my-app/package.txt
-package github.com/me/my-app
-needs github.com/Pedram-A-Keyvani/deflang-lib v0.1.0
-needs github.com/someone/shapes v1.2.0
+start my-app.def
+needs github.com/Pedram-A-Keyvani/deflang-lib v0.1.0 as lib
+needs github.com/someone/shapes v1.2.0 as shapes
 ```
+
+`start FILE` names the file the app begins in; it can have any name. A package without a `start` line is a library: it has words but no program. A package has no name of its own, and needs no `package.txt` if it needs no other package: each `needs ADDRESS VERSION as NAME` line says what *this* package calls the other, and `use NAME/FILE` uses it. A name is used once in a file, and `kernel` is taken.
 
 There is no standard library: `deflang-lib`, the words of the language, is a package like any
 other that the app lists. `deflang new` lists it.
 
 ```console
-deflang add my-app github.com/someone/shapes          # the newest version
+deflang add my-app github.com/someone/shapes          # the newest version, as `shapes`
+deflang add my-app github.com/someone/shapes --as geo # another name: `use geo/...`
 deflang add my-app github.com/someone/shapes@v1.3.0   # this one; add again to change it
 deflang remove my-app github.com/someone/shapes
 deflang install my-app                                # after cloning an app
@@ -289,7 +291,7 @@ An abbreviation is in capitals too, so say that it is part of the phrase:
 ### The kernel: def-lang that runs while compiling
 
 A file that asks for the kernel gets the language as a table while compiling, under the name it
-chooses: `use deflang-lib/kernel` calls it `kernel`, `use deflang-lib/kernel as self` calls it `self`, as the examples here
+chooses: `use lib/kernel` calls it `kernel`, `use lib/kernel as self` calls it `self`, as the examples here
 do. A line that starts with that name and `[` runs then:
 
 There is no name without `use kernel`, and each file's name is its own: a library keeps working

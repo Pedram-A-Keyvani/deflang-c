@@ -216,7 +216,10 @@ const char *use_name(const char *from, const char *path) {
     if (!in || !whole) return copy(strrchr(path, '/') + 1, strlen(strrchr(path, '/') + 1) - 4);
     const char *inside = whole + strlen(in->folder) + 1, *slash = strchr(inside, '/');
     const char *name = slash ? copy(inside, slash - inside) : copy(inside, strlen(inside) - 4);
-    return in == where ? name : form("%s/%s", in->name, name);
+    if (in == where) return name;
+    for (size_t i = 0; where && i < where->needs.length; i++)
+        if (where->needs.at[i] == in) return form("%s/%s", (char *)where->names.at[i], name);
+    return form("%s/%s", in->path, name);
 }
 static _Noreturn void unused(const Line *line, const Entry *entry) {
     fail(line, "cannot read this line without `use %s`", use_name(line->file, entry->home->path));
@@ -290,31 +293,32 @@ static bool held(const List *list, const void *item) {
         if (list->at[i] == item) return true;
     return false;
 }
-/* the .def files of a folder, in order; a main.def marks a program, so it is not one of them */
+/* the .def files of a folder, in order; the file a package starts in is a program, so it is not one of them */
 static List files_in(const char *folder) {
     List files = {0};
     struct dirent **found;
     int count = scandir(folder, &found, NULL, alphasort);
+    const char *start = start_of(folder);
     for (int i = 0; i < count; i++) {
         const char *name = found[i]->d_name;
         size_t length = strlen(name);
-        if (length > 4 && !strcmp(name + length - 4, ".def") && strcmp(name, "main.def")) push(&files, (void *)form("%s/%s", folder, name));
+        if (length > 4 && !strcmp(name + length - 4, ".def") && (!start || strcmp(name, start))) push(&files, (void *)form("%s/%s", folder, name));
     }
     return files;
 }
-/* The app a file belongs to: its folder, or the nearest above it that has a main.def. */
+/* The app a file belongs to: its folder, or the nearest above it that has a package.txt. */
 const char *app_folder(const char *file) {
     const char *slash = strrchr(file, '/'), *here = slash ? copy(file, slash - file) : ".";
     char *folder = realpath(here, NULL);
     while (folder && *folder) {
-        if (!access(form("%s/main.def", folder), F_OK)) return folder;
+        if (!access(form("%s/package.txt", folder), F_OK)) return folder;
         *strrchr(folder, '/') = 0;
     }
     return here;
 }
 /* The files `NAME` means for a line: NAME.def, or every file of the folder NAME, beside the line's
  * file or at the top of its package; or a library of a package the line's package needs, written
- * PACKAGE/NAME with PACKAGE the package's address or last word (`deflang-lib/math`), and by
+ * PACKAGE/NAME with PACKAGE the name its `needs ... as NAME` line gives (`lib/math`), and by
  * itself every file at the top of the package. Anything else that has a name twice is an error.
  * A file never means itself. */
 typedef struct { const char *self, *name; const Line *line; const char *file, *folder; List files; } Search;
@@ -356,14 +360,10 @@ static List named(const Line *line, const char *name) {
         has_file(&search, form("%s/%s.def", places[i], name));
         has_folder(&search, form("%s/%s", places[i], name));
     }
-    const Package *from = NULL;
     for (size_t i = 0; i < owner->needs.length && !search.files.length; i++) {
         const Package *package = owner->needs.at[i];
-        const char *rest = after_package(name, package->path);
-        if (!rest) rest = after_package(name, package->name);
+        const char *rest = after_package(name, owner->names.at[i]);
         if (!rest) continue;
-        if (from) fail(line, "%s and %s are both called %s: write the whole address", from->path, package->path, package->name);
-        from = package;
         if (*rest) has_file(&search, form("%s/%s.def", package->folder, rest));
         has_folder(&search, *rest ? form("%s/%s", package->folder, rest) : package->folder);
         if (!search.files.length) fail(line, "%s has no library %s", package->path, rest);

@@ -1,12 +1,12 @@
-use deflang-lib/forms
-use deflang-lib/console
-use deflang-lib/logic
-use deflang-lib/comparison
-use deflang-lib/phrases
-use deflang-lib/text
-use deflang-lib/lists
-use deflang-lib/random
-use deflang-lib/time
+use lib/forms
+use lib/console
+use lib/logic
+use lib/comparison
+use lib/phrases
+use lib/text
+use lib/lists
+use lib/random
+use lib/time
 
 nums is [3, 9, 2]
 say first of nums

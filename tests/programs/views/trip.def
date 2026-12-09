@@ -1,6 +1,6 @@
 use units
-use deflang-lib/kernel as self
-use deflang-lib/forms
-use deflang-lib/tables
+use lib/kernel as self
+use lib/forms
+use lib/tables
 
 self["units"]["mile"] is 1609

@@ -1,1 +1,1 @@
-use deflang-lib/languages
+use lib/languages

@@ -1,11 +1,11 @@
 // Changing it in this file chooses.
 use views/tight
 use views/tighter
-use deflang-lib/kernel as self
-use deflang-lib/forms
-use deflang-lib/tables
-use deflang-lib/math
-use deflang-lib/console
+use lib/kernel as self
+use lib/forms
+use lib/tables
+use lib/math
+use lib/console
 
 self["words"]["A + B"]["level"] is self["words"]["A * B"]["level"] - 1
 

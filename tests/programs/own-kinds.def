@@ -1,8 +1,8 @@
-use deflang-lib/languages
-use deflang-lib/forms
-use deflang-lib/console
-use deflang-lib/comparison
-use deflang-lib/math
+use lib/languages
+use lib/forms
+use lib/console
+use lib/comparison
+use lib/math
 
 def kind of A0
     "small" if A0 < 10 otherwise "big"

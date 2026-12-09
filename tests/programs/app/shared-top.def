@@ -1,4 +1,4 @@
-use deflang-lib/languages
+use lib/languages
 
 def from the top
     "top"

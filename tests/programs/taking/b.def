@@ -1,5 +1,5 @@
-use deflang-lib/languages
-use deflang-lib/forms
+use lib/languages
+use lib/forms
 
 def this_is_local
     a_var is 1

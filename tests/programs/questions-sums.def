@@ -1,11 +1,11 @@
 // A yes-or-no question reads the whole sum or phrase before it.
-use deflang-lib/forms
-use deflang-lib/console
-use deflang-lib/joined
-use deflang-lib/math
-use deflang-lib/comparison
-use deflang-lib/text
-use deflang-lib/kinds
+use lib/forms
+use lib/console
+use lib/joined
+use lib/math
+use lib/comparison
+use lib/text
+use lib/kinds
 
 x is 5
 say x + 1 is a number

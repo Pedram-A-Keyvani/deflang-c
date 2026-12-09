@@ -1,7 +1,7 @@
 // What `words` lists: the words a file sees, not those a library borrowed.
 use reach/shapes
-use deflang-lib/languages
-use deflang-lib/console
+use lib/languages
+use lib/console
 
 def LOUD shouted
 def LOUD yelled

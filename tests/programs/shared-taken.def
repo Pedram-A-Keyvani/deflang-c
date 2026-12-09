@@ -3,7 +3,7 @@ use taking/b
 use taking/c
 use taking/d
 use a_var from taking/a
-use deflang-lib/console
+use lib/console
 
 say this_is_local
 say a_var

@@ -1,5 +1,5 @@
-use deflang-lib/forms
-use deflang-lib/lists
+use lib/forms
+use lib/lists
 
 items is ["a"]
 remove "b" from items

@@ -1,5 +1,5 @@
-use deflang-lib/languages
-use deflang-lib/math
+use lib/languages
+use lib/math
 
 def usual
     1 + 2 * 3

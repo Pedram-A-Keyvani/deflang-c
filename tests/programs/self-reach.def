@@ -1,9 +1,9 @@
 // A file adds to a library it uses, and replaces what it set, for its own lines.
 use views/units
-use deflang-lib/kernel as self
-use deflang-lib/console
-use deflang-lib/forms
-use deflang-lib/tables
+use lib/kernel as self
+use lib/console
+use lib/forms
+use lib/tables
 
 self["units"]["mile"] is 1609
 self["units"]["km"] is 999

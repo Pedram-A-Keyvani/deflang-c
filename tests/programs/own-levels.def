@@ -1,10 +1,10 @@
 // A word's level says when it is read: the lowest splits a line first, and a word that says
 // none is split last. `level` is still free as a name.
-use deflang-lib/languages
-use deflang-lib/flags
-use deflang-lib/forms
-use deflang-lib/console
-use deflang-lib/math
+use lib/languages
+use lib/flags
+use lib/forms
+use lib/console
+use lib/math
 
 def[level 4.5] BASE to the TIMES
     result is 1

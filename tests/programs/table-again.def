@@ -1,11 +1,11 @@
 // A name read and then set again and again, between other names, as the table grows.
-use deflang-lib/languages
-use deflang-lib/forms
-use deflang-lib/console
-use deflang-lib/tables
-use deflang-lib/math
-use deflang-lib/text
-use deflang-lib/joined
+use lib/languages
+use lib/forms
+use lib/console
+use lib/tables
+use lib/math
+use lib/text
+use lib/joined
 
 counts is a new table
 for each word in words of "a b a a c b d e f g h i j k l m n o p q r s a b c"

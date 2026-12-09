@@ -1,9 +1,9 @@
 // `use kernel` alone calls it kernel.
-use deflang-lib/kernel
-use deflang-lib/console
-use deflang-lib/forms
-use deflang-lib/tables
-use deflang-lib/languages
+use lib/kernel
+use lib/console
+use lib/forms
+use lib/tables
+use lib/languages
 
 kernel["rate"] is 5
 

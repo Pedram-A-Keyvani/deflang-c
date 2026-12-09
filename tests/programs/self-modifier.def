@@ -1,9 +1,9 @@
-use deflang-lib/languages
-use deflang-lib/forms
-use deflang-lib/console
-use deflang-lib/tables
-use deflang-lib/math
-use deflang-lib/kernel as self
+use lib/languages
+use lib/forms
+use lib/console
+use lib/tables
+use lib/math
+use lib/kernel as self
 
 // a modifier written in def-lang: it changes what is being made, while compiling
 def alongside (A0 as written)

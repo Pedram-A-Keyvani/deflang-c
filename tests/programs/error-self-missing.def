@@ -1,9 +1,9 @@
-use deflang-lib/languages
-use deflang-lib/forms
-use deflang-lib/console
-use deflang-lib/tables
-use deflang-lib/formats
-use deflang-lib/kernel as self
+use lib/languages
+use lib/forms
+use lib/console
+use lib/tables
+use lib/formats
+use lib/kernel as self
 self["units"] is a new table
 def A0 (A1 as written) in metres
     A0 * self["units"][A1]

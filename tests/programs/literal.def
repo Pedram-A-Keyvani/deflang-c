@@ -1,8 +1,8 @@
-use deflang-lib/flags
-use deflang-lib/languages
-use deflang-lib/console
-use deflang-lib/joined
-use deflang-lib/comparison
+use lib/flags
+use lib/languages
+use lib/console
+use lib/joined
+use lib/comparison
 
 def[literal HTML] VALUE as paragraph HTML
     "<p>" VALUE "</p>"

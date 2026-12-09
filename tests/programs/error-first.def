@@ -1,4 +1,4 @@
-use deflang-lib/console
-use deflang-lib/lists
+use lib/console
+use lib/lists
 
 say first of []

@@ -188,8 +188,8 @@ Line *line_of(const Line *where, const char *text);
 const char *compile_time(Program *program, const Line *where, List lines, const char *state);
 /* get.c: packages, fetched from git repositories */
 typedef struct Package {
-    const char *path, *name, *version, *folder; /* name: the last word of the address */
-    List needs; /* of Package: the ones it may use */
+    const char *path, *version, *folder;
+    List needs, names; /* of Package, of char: the ones it may use, and what it calls each */
 } Package;
 const char *package_cache(void);
 void use_packages(const char *folder, const char *app); /* reads package.txt and package.sum; fetches nothing */
@@ -198,11 +198,12 @@ List package_list(void);                  /* of Package: the app's own first */
 const Package *package_of(const char *file); /* the one a file is in: the app, for what is in no other */
 bool in_package(const char *file);        /* a file of a package other than the app's */
 void new_package(const char *folder, const char *app);
-void add_package(const char *folder, const char *app, const char *what);
+void add_package(const char *folder, const char *app, const char *what, const char *alias);
 void remove_package(const char *folder, const char *app, const char *path);
 void install_packages(const char *folder, const char *app);
 void list_packages(const char *folder, const char *app);
-const char *app_folder(const char *file); /* words.c: where an app's package.txt is: its folder, or the nearest above with a main.def */
+const char *app_folder(const char *file); /* words.c: where an app's package.txt is: its folder, or the nearest above with a package.txt */
+const char *start_of(const char *folder); /* get.c: the file a package starts in, from its `start` line, or NULL */
 const char *use_name(const char *from, const char *path); /* words.c: what a file at `from` writes to use the file `path` */
 bool build_c(const char *c, const char *out, const char *flags); /* main.c */
 #define HASH 14695981039346656037ull

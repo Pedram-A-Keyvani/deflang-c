@@ -1,8 +1,8 @@
-use deflang-lib/languages
-use deflang-lib/forms
-use deflang-lib/console
-use deflang-lib/math
-use deflang-lib/lists
+use lib/languages
+use lib/forms
+use lib/console
+use lib/math
+use lib/lists
 
 def build list to A0
     items is []

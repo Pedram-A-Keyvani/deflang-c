@@ -1,10 +1,10 @@
-use deflang-lib/forms
-use deflang-lib/console
-use deflang-lib/joined
-use deflang-lib/comparison
-use deflang-lib/math
-use deflang-lib/text
-use deflang-lib/lists
+use lib/forms
+use lib/console
+use lib/joined
+use lib/comparison
+use lib/math
+use lib/text
+use lib/lists
 
 m is [1, 2, 3]
 add "four" to m

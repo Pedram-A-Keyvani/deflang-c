@@ -1,7 +1,7 @@
 // `as` tells two apart.
 use visits from views/counter
 use visits as others from views/other
-use deflang-lib/console
+use lib/console
 
 say visits
 say others

@@ -1,5 +1,5 @@
-use deflang-lib/languages
-use deflang-lib/statements
-use deflang-lib/forms
+use lib/languages
+use lib/statements
+use lib/forms
 
 shared a_var is 0

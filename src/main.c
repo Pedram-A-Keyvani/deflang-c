@@ -56,30 +56,40 @@ bool build_c(const char *c, const char *out, const char *flags) {
 }
 
 int main(int count, char **arguments) {
-    static const struct { const char *name; int arguments; const char *usage; } commands[] = {
-        {"run", 3, "run PROGRAM"}, {"build", 4, "build PROGRAM OUTPUT"}, {"c", 3, "c PROGRAM"}, {"kinds", 3, "kinds PROGRAM"},
-        {"words", 3, "words PROGRAM"}, {"read", 3, "read PROGRAM"}, {"new", 3, "new PROGRAM"}, {"add", 4, "add PROGRAM PACKAGE[@VERSION]"},
-        {"remove", 4, "remove PROGRAM PACKAGE"}, {"install", 3, "install PROGRAM"}, {"list", 3, "list PROGRAM"}};
+    /* arguments: how many words the command takes with its name; `optional` means PROGRAM may be left out,
+     * and then it is the package in the current folder */
+    static const struct { const char *name; int arguments; bool optional; const char *usage; } commands[] = {
+        {"run", 3, true, "run [PROGRAM]"}, {"build", 4, false, "build PROGRAM OUTPUT"}, {"c", 3, true, "c [PROGRAM]"}, {"kinds", 3, true, "kinds [PROGRAM]"},
+        {"words", 3, true, "words [PROGRAM]"}, {"read", 3, true, "read [PROGRAM]"}, {"new", 3, false, "new FOLDER"}, {"add", 4, false, "add PROGRAM PACKAGE[@VERSION] [--as NAME]"},
+        {"remove", 4, false, "remove PROGRAM PACKAGE"}, {"install", 3, true, "install [PROGRAM]"}, {"list", 3, true, "list [PROGRAM]"}};
     size_t chosen = sizeof commands / sizeof *commands;
     for (size_t i = 0; count > 1 && i < chosen; i++)
         if (!strcmp(arguments[1], commands[i].name)) chosen = i;
-    bool tabs = chosen < sizeof commands / sizeof *commands && !strcmp(commands[chosen].name, "words") && count == 4 && !strcmp(arguments[3], "--tabs");
-    if (chosen == sizeof commands / sizeof *commands || (count != commands[chosen].arguments && !(tabs))) {
+    bool known = chosen < sizeof commands / sizeof *commands;
+    bool tabs = known && !strcmp(commands[chosen].name, "words") && count >= 3 && !strcmp(arguments[count - 1], "--tabs");
+    bool named = known && !strcmp(commands[chosen].name, "add") && count == 6 && !strcmp(arguments[4], "--as");
+    bool left_out = known && commands[chosen].optional && (count == commands[chosen].arguments - 1 || (tabs && count == 3));
+    if (!known || (count != commands[chosen].arguments && !tabs && !left_out && !named)) {
         fputs("usage:", stderr);
         for (size_t i = 0; i < sizeof commands / sizeof *commands; i++) fprintf(stderr, "%s deflang %s\n", i ? "      " : "", commands[i].usage);
         return 2;
     }
-    const char *app = arguments[2], *path = app;
+    const char *app = left_out ? "." : arguments[2], *path = app;
     struct stat found;
-    if (!stat(path, &found) && S_ISDIR(found.st_mode)) path = form("%s/main.def", path);
+    bool package = !stat(path, &found) && S_ISDIR(found.st_mode); /* a folder means the package in it */
     const char *command = arguments[1];
+    if (package && strcmp(command, "new") && strcmp(command, "add") && strcmp(command, "remove") && strcmp(command, "install") && strcmp(command, "list")) {
+        const char *start = start_of(app);
+        if (!start) fail(NULL, "%s/package.txt has no `start FILE` line: add one, or say which file to use", app);
+        path = form("%s/%s", app, start);
+    } else if (package) path = form("%s/package.txt", app);
     if (!strcmp(command, "new")) {
         new_package(app, app);
         return fflush(stdout) != 0;
     }
     if (!strcmp(command, "add") || !strcmp(command, "remove") || !strcmp(command, "install") || !strcmp(command, "list")) {
         const char *folder = app_folder(path);
-        if (!strcmp(command, "add")) add_package(folder, app, arguments[3]);
+        if (!strcmp(command, "add")) add_package(folder, app, arguments[3], named ? arguments[5] : NULL);
         else if (!strcmp(command, "remove")) remove_package(folder, app, arguments[3]);
         else if (!strcmp(command, "install")) install_packages(folder, app);
         else list_packages(folder, app);

@@ -1,6 +1,6 @@
-use deflang-lib/console
-use deflang-lib/phrases
-use deflang-lib/text
+use lib/console
+use lib/phrases
+use lib/text
 
 // DEFLANG_TEST_VALUE is set by tests/run.sh; DEFLANG_TEST_MISSING is not set.
 say the environment "DEFLANG_TEST_VALUE"

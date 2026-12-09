@@ -1,7 +1,7 @@
-use deflang-lib/forms
-use deflang-lib/console
-use deflang-lib/math
-use deflang-lib/text
+use lib/forms
+use lib/console
+use lib/math
+use lib/text
 
 total is 0
 for each n in numbers from 1 to 4

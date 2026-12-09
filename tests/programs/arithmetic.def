@@ -1,5 +1,5 @@
-use deflang-lib/console
-use deflang-lib/math
+use lib/console
+use lib/math
 
 say 1 + 2 * 3
 say 10 - 2 - 3

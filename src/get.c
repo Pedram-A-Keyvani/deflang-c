@@ -1,8 +1,10 @@
-/* Packages, as Go has modules. A package is a folder with a package.txt:
- *     package github.com/someone/shapes
- *     needs github.com/someone/other v1.2.0
+/* Packages, as Go has modules. A package is a folder, and it has a package.txt when it needs
+ * other packages or starts a program:
+ *     start my-app.def                                      (an app's only)
+ *     needs github.com/someone/other v1.2.0 as other
  *     replace github.com/someone/other => ../other        (an app's only)
- * Its address is where git finds it; a version is a tag, `v1.2.3`. An app's package.sum lists the
+ * A package has no name of its own: the address is where git finds it, and each `needs` line says
+ * what its package calls it, for `use other/NAME`. a version is a tag, `v1.2.3`. An app's package.sum lists the
  * version of each package it builds with (the highest any package asks for) and a hash of what it
  * holds. Each version is kept once for the machine, in ~/.deflang/pkg/ADDRESS@VERSION. Only
  * `new`, `add`, `remove` and `install` fetch anything; compiling never does. */
@@ -16,9 +18,9 @@
 
 #define STARTER "github.com/Pedram-A-Keyvani/deflang-lib"
 
-typedef struct { const char *path, *version, *hash; } Need;
+typedef struct { const char *path, *version, *hash, *name; } Need; /* name: what the package that needs it calls it */
 typedef struct { const char *path, *folder; } Replace;
-typedef struct { const char *file, *path; List needs, replaces, lines; /* of Need, Replace, char: the file's lines */ } Manifest;
+typedef struct { const char *file, *start; List needs, replaces, lines; /* of Need, Replace, char: the file's lines */ } Manifest;
 
 const char *package_cache(void) {
     const char *set = getenv("DEFLANG_PKG"), *home = getenv("HOME");
@@ -38,6 +40,11 @@ static bool address_ok(const char *path) {
     for (const char *c = path; *c; c++)
         if (!strchr("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./", *c)) return false;
     return true;
+}
+/* a file of the package: a .def name inside its folder */
+static bool file_ok(const char *name) {
+    size_t length = strlen(name);
+    return length > 4 && !strcmp(name + length - 4, ".def") && address_ok(name);
 }
 static bool numbers(const char *version, long *three) {
     char *end;
@@ -173,9 +180,17 @@ static const char *fetch(const char *path, const char *version) {
 }
 
 /* ---- package.txt and package.sum */
-static Manifest manifest(const char *folder) {
+static bool name_ok(const char *name) {
+    if (!*name || !strcmp(name, "kernel")) return false;
+    for (const char *c = name; *c; c++)
+        if (!strchr("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_", *c)) return false;
+    return true;
+}
+/* a package that needs nothing has no package.txt, unless it is the app (`required`) */
+static Manifest manifest_of(const char *folder, bool required) {
     Manifest m = {form("%s/package.txt", folder), NULL, {0}, {0}, {0}};
     FILE *file = fopen(m.file, "r");
+    if (!file && !required) return m;
     if (!file) fail(NULL, "there is no %s: `deflang new` makes one", m.file);
     char *buffer = NULL;
     size_t room = 0;
@@ -186,22 +201,27 @@ static Manifest manifest(const char *folder) {
         for (char *one = strtok_r(buffer, " \t\r\n", &rest); one && parts < 5; one = strtok_r(NULL, " \t\r\n", &rest)) part[parts++] = one;
         if (!parts || !strncmp(part[0], "//", 2)) continue;
         const char *say = form("%s, line %d: ", m.file, number);
-        if (!strcmp(part[0], "package") && parts == 2 && address_ok(part[1]) && !m.path) m.path = copy(part[1], strlen(part[1]));
-        else if (!strcmp(part[0], "needs") && parts == 3 && address_ok(part[1]) && version_ok(part[2])) {
+        if (!strcmp(part[0], "start") && parts == 2 && !m.start && file_ok(part[1])) m.start = copy(part[1], strlen(part[1]));
+        else if (!strcmp(part[0], "needs") && parts == 5 && address_ok(part[1]) && version_ok(part[2]) && !strcmp(part[3], "as") && name_ok(part[4])) {
+            for (size_t n = 0; n < m.needs.length; n++) {
+                const Need *before = m.needs.at[n];
+                if (!strcmp(before->name, part[4])) fail(NULL, "%s%s is the name of %s already", say, part[4], before->path);
+                if (!strcmp(before->path, part[1])) fail(NULL, "%s%s is needed already", say, part[1]);
+            }
             Need *need = take(sizeof *need);
-            *need = (Need){copy(part[1], strlen(part[1])), copy(part[2], strlen(part[2])), NULL};
+            *need = (Need){copy(part[1], strlen(part[1])), copy(part[2], strlen(part[2])), NULL, copy(part[4], strlen(part[4]))};
             push(&m.needs, need);
         } else if (!strcmp(part[0], "replace") && parts == 4 && !strcmp(part[2], "=>") && address_ok(part[1])) {
             Replace *replace = take(sizeof *replace);
             *replace = (Replace){copy(part[1], strlen(part[1])), copy(part[3], strlen(part[3]))};
             push(&m.replaces, replace);
-        } else fail(NULL, "%sa line is `package ADDRESS`, `needs ADDRESS vX.Y.Z` or `replace ADDRESS => FOLDER`", say);
+        } else fail(NULL, "%sa line is `start FILE`, `needs ADDRESS vX.Y.Z as NAME` or `replace ADDRESS => FOLDER`", say);
     }
     free(buffer);
     fclose(file);
-    if (!m.path) fail(NULL, "%s has no `package ADDRESS` line", m.file);
     return m;
 }
+static Manifest manifest(const char *folder) { return manifest_of(folder, true); }
 static const Replace *replacement(const Manifest *app, const char *path) {
     for (size_t i = 0; i < app->replaces.length; i++)
         if (!strcmp(((Replace *)app->replaces.at[i])->path, path)) return app->replaces.at[i];
@@ -221,7 +241,7 @@ static List sum_of(const char *folder) {
         if (!parts) continue;
         if (parts != 3 || !address_ok(part[0]) || !version_ok(part[1])) fail(NULL, "%s, line %d: a line is ADDRESS VERSION HASH", path, number);
         Need *need = take(sizeof *need);
-        *need = (Need){copy(part[0], strlen(part[0])), copy(part[1], strlen(part[1])), copy(part[2], strlen(part[2]))};
+        *need = (Need){copy(part[0], strlen(part[0])), copy(part[1], strlen(part[1])), copy(part[2], strlen(part[2])), NULL};
         push(&found, need);
     }
     free(buffer);
@@ -261,8 +281,7 @@ static void choose(const char *folder, const Manifest *app) {
         if (seen) continue;
         const Replace *replace = replacement(app, need->path);
         const char *where = replace ? form("%s/%s", folder, replace->folder) : fetch(need->path, need->version);
-        Manifest dependency = manifest(where);
-        if (strcmp(dependency.path, need->path)) fail(NULL, "%s is %s, not %s", where, dependency.path, need->path);
+        Manifest dependency = manifest_of(where, false);
         for (size_t n = 0; n < dependency.needs.length; n++) push(&all, dependency.needs.at[n]);
     }
     for (size_t i = 0; i < all.length; i++) {
@@ -273,7 +292,7 @@ static void choose(const char *folder, const Manifest *app) {
             if (!strcmp(((Need *)chosen.at[j])->path, need->path)) best = chosen.at[j];
         if (best && newer(need->version, best->version) <= 0) continue;
         if (!best) best = take(sizeof *best), push(&chosen, best);
-        *best = (Need){need->path, need->version, NULL};
+        *best = (Need){need->path, need->version, NULL, NULL};
     }
     for (size_t i = 0; i < chosen.length; i++) {
         Need *one = chosen.at[i];
@@ -299,6 +318,7 @@ static void needs_of(Package *package, const Manifest *m, const char *app) {
         Package *used = named_package(built, ((Need *)m->needs.at[i])->path);
         if (!used) fail(NULL, "%s is not installed: run `deflang install %s`", ((Need *)m->needs.at[i])->path, app);
         push(&package->needs, used);
+        push(&package->names, (void *)((Need *)m->needs.at[i])->name);
     }
 }
 void use_packages(const char *folder, const char *app) {
@@ -307,14 +327,15 @@ void use_packages(const char *folder, const char *app) {
     Manifest m = manifest(folder);
     List sum = sum_of(folder);
     Package *own = take(sizeof *own);
-    *own = (Package){m.path, short_name(m.path), "", realpath(folder, NULL), {0}};
+    const char *whole = realpath(folder, NULL);
+    *own = (Package){strrchr(whole, '/') + 1, "", whole, {0}, {0}};
     push(&built, own);
     for (size_t i = 0; i < m.replaces.length; i++) {
         const Replace *replace = m.replaces.at[i];
         const char *where = realpath(form("%s/%s", folder, replace->folder), NULL);
         if (!where) fail(NULL, "%s: there is no folder %s", m.file, replace->folder);
         Package *package = take(sizeof *package);
-        *package = (Package){replace->path, short_name(replace->path), "", where, {0}};
+        *package = (Package){replace->path, "", where, {0}, {0}};
         push(&built, package);
     }
     for (size_t i = 0; i < sum.length; i++) {
@@ -322,13 +343,13 @@ void use_packages(const char *folder, const char *app) {
         const char *where = realpath(kept(one->path, one->version), NULL);
         if (!where) fail(NULL, "%s %s is not installed: run `deflang install %s`", one->path, one->version, app);
         Package *package = take(sizeof *package);
-        *package = (Package){one->path, short_name(one->path), one->version, where, {0}};
+        *package = (Package){one->path, one->version, where, {0}, {0}};
         push(&built, package);
     }
     needs_of(own, &m, app);
     for (size_t i = 1; i < built.length; i++) {
         Package *package = built.at[i];
-        Manifest dependency = manifest(package->folder);
+        Manifest dependency = manifest_of(package->folder, false);
         needs_of(package, &dependency, app);
     }
 }
@@ -360,14 +381,22 @@ void install_packages(const char *folder, const char *app) {
     printf("%zu package%s\n", count, count == 1 ? "" : "s");
     (void)app;
 }
-void add_package(const char *folder, const char *app, const char *what) {
+void add_package(const char *folder, const char *app, const char *what, const char *alias) {
     Manifest m = manifest(folder);
     char *at = strchr(what, '@');
     const char *path = at ? copy(what, (size_t)(at - what)) : what;
     if (!address_ok(path)) fail(NULL, "%s is not a package address, like github.com/someone/shapes", path);
     if (at && !version_ok(at + 1)) fail(NULL, "%s is not a version, like v1.2.0", at + 1);
     const char *version = at ? at + 1 : latest(path);
-    const char *line = form("needs %s %s\n", path, version);
+    /* a package that is there already keeps its name */
+    for (size_t i = 0; i < m.needs.length && !alias; i++)
+        if (!strcmp(((Need *)m.needs.at[i])->path, path)) alias = ((Need *)m.needs.at[i])->name;
+    if (!alias) alias = short_name(path);
+    if (!name_ok(alias)) fail(NULL, "%s is not a name for a package: use letters, digits, - and _ (and not kernel)", alias);
+    for (size_t i = 0; i < m.needs.length; i++)
+        if (!strcmp(((Need *)m.needs.at[i])->name, alias) && strcmp(((Need *)m.needs.at[i])->path, path))
+            fail(NULL, "%s is the name of %s already: choose another with `--as NAME`", alias, ((Need *)m.needs.at[i])->path);
+    const char *line = form("needs %s %s as %s\n", path, version, alias);
     bool changed = false;
     for (size_t i = 0; i < m.lines.length; i++) {
         char *text = (char *)m.lines.at[i];
@@ -379,7 +408,7 @@ void add_package(const char *folder, const char *app, const char *what) {
         push(&m.lines, (void *)line);
     }
     Need *need = take(sizeof *need);
-    *need = (Need){path, version, NULL};
+    *need = (Need){path, version, NULL, alias};
     List needs = {0};
     for (size_t i = 0; i < m.needs.length; i++)
         if (strcmp(((Need *)m.needs.at[i])->path, path)) push(&needs, m.needs.at[i]);
@@ -408,21 +437,27 @@ void remove_package(const char *folder, const char *app, const char *path) {
     printf("removed %s\n", path);
     (void)app;
 }
+/* the file a package starts in, as its `start FILE` line says (a path inside the package), or NULL */
+const char *start_of(const char *folder) {
+    if (access(form("%s/package.txt", folder), F_OK)) return NULL;
+    return manifest(folder).start;
+}
 void new_package(const char *folder, const char *app) {
     make_folders(folder);
     if (exists(form("%s/package.txt", folder))) fail(NULL, "%s/package.txt is there already", folder);
     const char *name = app_name(app);
-    if (!address_ok(name)) fail(NULL, "%s is not a name for a package", name);
+    if (!file_ok(form("%s.def", name))) fail(NULL, "%s is not a name for an app: use letters, digits, - and _", name);
     FILE *file = fopen(form("%s/package.txt", folder), "w");
     if (!file) fail(NULL, "cannot write %s/package.txt", folder);
-    fprintf(file, "package %s\n", name);
+    const char *start = form("%s.def", name);
+    fprintf(file, "start %s\n", start);
     fclose(file);
-    add_package(folder, app, STARTER);
-    const char *main = form("%s/main.def", folder);
+    add_package(folder, app, STARTER, "lib");
+    const char *main = form("%s/%s", folder, start);
     if (!exists(main)) {
         file = fopen(main, "w");
         if (!file) fail(NULL, "cannot write %s", main);
-        fputs("use deflang-lib/languages\nuse deflang-lib/console\n\nsay \"Hello world!\"\n", file);
+        fputs("use lib/languages\nuse lib/console\n\nsay \"Hello world!\"\n", file);
         fclose(file);
     }
 }

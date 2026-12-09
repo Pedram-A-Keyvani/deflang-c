@@ -1,4 +1,4 @@
-use deflang-lib/languages
+use lib/languages
 use shared-top
 
 def from a part

@@ -1,3 +1,2 @@
-package deflang-tests
-needs github.com/Pedram-A-Keyvani/deflang-lib v0.1.0
+needs github.com/Pedram-A-Keyvani/deflang-lib v0.1.0 as lib
 replace github.com/Pedram-A-Keyvani/deflang-lib => ../../../deflang-lib

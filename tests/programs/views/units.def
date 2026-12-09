@@ -1,8 +1,8 @@
-use deflang-lib/languages
-use deflang-lib/kernel as self
-use deflang-lib/forms
-use deflang-lib/tables
-use deflang-lib/math
+use lib/languages
+use lib/kernel as self
+use lib/forms
+use lib/tables
+use lib/math
 
 self["units"] is a new table
 self["units"]["km"] is 1000

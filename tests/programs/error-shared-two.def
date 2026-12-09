@@ -1,6 +1,6 @@
 // One name taken from two files.
 use visits from views/counter
 use visits from views/other
-use deflang-lib/console
+use lib/console
 
 say visits

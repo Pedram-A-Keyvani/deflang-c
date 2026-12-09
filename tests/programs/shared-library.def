@@ -1,10 +1,10 @@
 // A library's shared name: its words and the files that use it have the same one.
 use views/counter
 use visits from views/counter
-use deflang-lib/forms
-use deflang-lib/console
-use deflang-lib/math
-use deflang-lib/languages
+use lib/forms
+use lib/console
+use lib/math
+use lib/languages
 
 say visit
 say visits

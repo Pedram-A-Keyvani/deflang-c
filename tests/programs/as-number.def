@@ -1,5 +1,5 @@
-use deflang-lib/console
-use deflang-lib/math
+use lib/console
+use lib/math
 
 say "8000" as a number + 1
 say "2.5" as a number * 2
