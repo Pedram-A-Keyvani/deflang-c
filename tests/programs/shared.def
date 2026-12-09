@@ -1,12 +1,12 @@
 // Words and the program read and set one shared name.
-use languages
-use statements
-use forms
-use console
-use math
-use lists
-use joined
-use tables
+use deflang-lib/languages
+use deflang-lib/statements
+use deflang-lib/forms
+use deflang-lib/console
+use deflang-lib/math
+use deflang-lib/lists
+use deflang-lib/joined
+use deflang-lib/tables
 
 shared total is 0
 shared names is []

@@ -1,4 +1,4 @@
-use console
+use deflang-lib/console
 statement shout
     words shout A0
     on line in c

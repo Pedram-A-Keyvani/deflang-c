@@ -1,6 +1,6 @@
-use console
-use math
-use lists
+use deflang-lib/console
+use deflang-lib/math
+use deflang-lib/lists
 
 say largest of [3, 11, -2, 11, 4]
 say largest of [-7]

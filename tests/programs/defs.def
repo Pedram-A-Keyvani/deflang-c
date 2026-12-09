@@ -1,9 +1,9 @@
-use languages
-use forms
-use console
-use joined
-use comparison
-use math
+use deflang-lib/languages
+use deflang-lib/forms
+use deflang-lib/console
+use deflang-lib/joined
+use deflang-lib/comparison
+use deflang-lib/math
 
 def shout A0
     say A0 "!"

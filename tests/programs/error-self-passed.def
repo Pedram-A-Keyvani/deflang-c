@@ -1,11 +1,11 @@
 // trip passes on its mile, not the km it borrowed.
 use views/trip
-use kernel as self
-use console
-use forms
-use tables
-use languages
-use math
+use deflang-lib/kernel as self
+use deflang-lib/console
+use deflang-lib/forms
+use deflang-lib/tables
+use deflang-lib/languages
+use deflang-lib/math
 
 def (UNIT as written) long
     self["units"][UNIT]

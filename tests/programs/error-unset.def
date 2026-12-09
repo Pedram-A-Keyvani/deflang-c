@@ -1,6 +1,6 @@
-use languages
-use forms
-use console
+use deflang-lib/languages
+use deflang-lib/forms
+use deflang-lib/console
 
 def f A0
     say x

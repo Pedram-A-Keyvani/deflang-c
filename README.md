@@ -9,16 +9,23 @@ It needs Linux, `git`, `make` and `gcc`.
 
 ```console
 git clone https://github.com/Pedram-A-Keyvani/deflang-c.git
-git clone https://github.com/Pedram-A-Keyvani/deflang-lib.git
 make -C deflang-c install
 ```
 
 This builds the compiler and links it as `deflang` in `~/.local/bin`, which must be on your PATH.
-Keep `deflang-lib` beside `deflang-c`. `make -C deflang-c uninstall` removes the link.
+`make -C deflang-c uninstall` removes the link. The compiler has no words of its own: they come
+from packages, which an app lists (see [Packages](#packages)).
+
+## Start
+
+```console
+deflang new my-app       # my-app/package.txt, package.sum and a main.def
+deflang run my-app
+```
 
 ## Commands
 
-Every command is `deflang COMMAND PROGRAM`. PROGRAM is a `.def` file, or a folder with a `main.def`.
+Every command is `deflang COMMAND PROGRAM`. PROGRAM is a `.def` file, or a folder with a `main.def` (the app).
 
 | Command | Does |
 |---|---|
@@ -28,23 +35,25 @@ Every command is `deflang COMMAND PROGRAM`. PROGRAM is a `.def` file, or a folde
 | `deflang kinds PROGRAM` | shows the kinds of value it worked out |
 | `deflang words PROGRAM` | lists every phrase its lines are read with, and where it is |
 | `deflang read PROGRAM` | shows how each line is grouped, for the editor |
-| `deflang add PROGRAM URL [VERSION]` | adds a library from a git repository |
-| `deflang install PROGRAM` | fetches the libraries the app lists |
-| `deflang remove PROGRAM NAME` | takes a library off the app's list |
+| `deflang new PROGRAM` | makes a folder with a `package.txt` and a `main.def` |
+| `deflang add PROGRAM PACKAGE[@VERSION]` | adds a package to the app |
+| `deflang remove PROGRAM PACKAGE` | takes a package off the app |
+| `deflang install PROGRAM` | fetches the packages the app needs |
+| `deflang list PROGRAM` | lists the packages it is built with, and their versions |
 
 Sample programs are in [deflang-sample](https://github.com/Pedram-A-Keyvani/deflang-sample).
 To test the compiler: `make -C deflang-c check`.
 
 ## The language
 
-A program is a file of lines. `use` brings in a library.
+A program is a file of lines. `use` brings in a library: a file of words, in a package the app lists.
 
 ```
-use languages      // to write `def`
-use forms          // is, if ... otherwise
-use console        // give, say
-use comparison     // <
-use math           // + -
+use deflang-lib/languages      // to write `def`
+use deflang-lib/forms          // is, if ... otherwise
+use deflang-lib/console        // give, say
+use deflang-lib/comparison     // <
+use deflang-lib/math           // + -
 
 def fibonacci NUMBER
     lower is NUMBER - 1
@@ -97,10 +106,10 @@ for `dl_error(where, ...)`. A `cshared` block holds C that words share.
 ### Shared names
 
 A name belongs to the body that sets it. For data that words share while the app runs, declare it
-once with `shared` (from `statements`):
+once with `shared` (from `deflang-lib/statements`):
 
 ```
-use statements
+use deflang-lib/statements
 
 shared total is 0
 
@@ -123,51 +132,65 @@ kernel, which is looked up while compiling.
 ### What a file can see
 
 A file's lines are read with the words it defines and the words of the files it `use`s, **not**
-with what those use in turn. If `shapes.def` uses `math`, a program that uses `shapes` gets its
-words, and still has to `use math` before writing `2 * 3`. A library's lines are likewise read
+with what those use in turn. If `shapes.def` uses `deflang-lib/math`, a program that uses `shapes` gets its
+words, and still has to `use deflang-lib/math` before writing `2 * 3`. A library's lines are likewise read
 with its own words, whatever the program loads. A line that wants a word from elsewhere says
-which: ``cannot read this line without `use math` ``.
+which: ``cannot read this line without `use deflang-lib/math` ``.
 
 The same goes for the words a file is *written* with: a file that defines words says
-`use languages`, and `use modifiers`, `statement` or `flag` for `naming`, `cshared` or `[level ...]`.
+`use deflang-lib/languages`, and `deflang-lib/modifiers`, `statements` or `flags` for `naming`, `cshared` or `[level ...]`.
 
 ### What `use` finds
 
-`use NAME` looks beside the file that says it, and in `deflang-lib`, for the file `NAME.def` or
-the folder `NAME`:
+`use NAME` brings in the file `NAME.def`, or all the files of the folder `NAME`, beside the file
+that says it or at the top of its package. A package is a folder with a `package.txt`, and the top
+of an app is the nearest folder with a `main.def`, so a file in `components/` can `use server`.
+
+`use PACKAGE/NAME` brings in a library of a package that the file's own package needs. PACKAGE is
+the package's address or its last word: `use deflang-lib/math`. `use PACKAGE` alone brings in every
+file at its top. A file in a package may use only the packages in that package's own `package.txt`.
 
 - A folder gives all of its `.def` files (not a `main.def`, which is a program).
-  `use NAME/PART` gives one of them.
-- Folders of one name add up: with a `flags/` folder beside your program, `use flags` gives the
-  library's flags and yours.
-- Anything else that has a name twice is an error, as is a flag, modifier, statement or
-  language declared twice.
+- A name found twice is an error, as is a flag, modifier, statement or language declared twice.
+- Two packages with the same last word: write the whole address.
 
-### Libraries from others
+## Packages
 
-A library is a git repository of `.def` files. Its name is the repository's.
+A package is a folder with a `package.txt`, kept in a git repository. Its address is where git
+finds it, and a version is a tag like `v1.2.0`. There is no list of packages and nothing to sign
+up to: this follows Go's modules.
+
+```
+// my-app/package.txt
+package github.com/me/my-app
+needs github.com/Pedram-A-Keyvani/deflang-lib v0.1.0
+needs github.com/someone/shapes v1.2.0
+```
+
+There is no standard library: `deflang-lib`, the words of the language, is a package like any
+other that the app lists. `deflang new` lists it.
 
 ```console
-deflang add my-app https://github.com/someone/shapes.git v1.2
+deflang add my-app github.com/someone/shapes          # the newest version
+deflang add my-app github.com/someone/shapes@v1.3.0   # this one; add again to change it
+deflang remove my-app github.com/someone/shapes
+deflang install my-app                                # after cloning an app
+deflang list my-app
 ```
 
-This writes the app's `libs.txt`, which you keep with the app:
+- **Which version:** if packages ask for different versions of one, the highest is used. A major
+  version of 2 or more is a new address (`github.com/someone/shapes/v2`).
+- **`package.sum`:** `add` and `install` write it next to `package.txt`: the version used of
+  each package, even those only other packages need, and a hash of what it holds. Keep it with
+  the app. A tag that was moved to other code is an error.
+- **Where they are kept:** `~/.deflang/pkg/ADDRESS@VERSION`, once for the machine (or in
+  `DEFLANG_PKG`).
+- **`replace`:** `replace github.com/someone/shapes => ../shapes` in an app's `package.txt` uses
+  that folder instead, to work on a package. It is ignored in a package that is used by another.
+- **No surprises:** `run` and `build` never fetch. If something is missing, they say to run
+  `deflang install`.
 
-```
-shapes https://github.com/someone/shapes.git v1.2 3f9a1c7d...
-```
-
-Then `use shapes` gives all the files at the top of the library, and `use shapes/circle` one of
-them. Its `flags/`, `languages/`, `modifiers/` and `statements/` folders add to `use flags` and
-the others. `VERSION` is a tag, branch or commit; without one it is the newest commit. The
-commit written down is what everyone gets, even if the tag moves. Add again to change it.
-
-- Each commit is kept once, in `~/.deflang/libs/` (or `DEFLANG_LIBS`).
-- A library that needs others has its own `libs.txt`. An app gets one version of each: two
-  different ones stop with an error.
-- `run` and `build` never fetch. After cloning an app, say `deflang install my-app`.
-
-**A library can run C on your machine while your app compiles.** Add only what you trust.
+**A package can run C on your machine while your app compiles.** Add only what you trust.
 
 ### Which word reads a line
 
@@ -206,7 +229,7 @@ a number or a truth, it becomes a plain C one.
 
 The kernel reads `use` and four words that declare an entry: `language`, `modifier`, `statement`
 and `flag`. Everything else on a line (`def`, `machine`, `naming`, `cshared`, `[for ... in]`,
-`kernel set`) is declared in `deflang-lib` (the folders `languages/`, `modifiers/`, `statements/` and `flags/`), and what it does is the
+`kernel set`) is declared in `deflang-lib` (the folders `languages/`, `modifiers/`, `statements/` and `flags/` of `deflang-lib`), and what it does is the
 **C of its hooks**: ordinary C that the kernel runs while it reads the library, and that can read
 and change anything the kernel keeps about the word or line. A library, or a program, declares its
 own the same way:
@@ -266,7 +289,7 @@ An abbreviation is in capitals too, so say that it is part of the phrase:
 ### The kernel: def-lang that runs while compiling
 
 A file that asks for the kernel gets the language as a table while compiling, under the name it
-chooses: `use kernel` calls it `kernel`, `use kernel as self` calls it `self`, as the examples here
+chooses: `use deflang-lib/kernel` calls it `kernel`, `use deflang-lib/kernel as self` calls it `self`, as the examples here
 do. A line that starts with that name and `[` runs then:
 
 There is no name without `use kernel`, and each file's name is its own: a library keeps working
@@ -320,9 +343,10 @@ compiling is built by the same compiler, run, and kept in the cache folder.
 Only what needs part of a line to wait, or a name to be set: **set**, **choose**, **each**, **repeat**
 and **while**. `forms.def` in `deflang-lib` gives them their phrases.
 
-## The library
+## deflang-lib
 
-`deflang-lib` (the folder beside this one, or `DEFLANG_LIB`) holds every word. The rule: **a word is written in def-lang unless it cannot be**.
+[deflang-lib](https://github.com/Pedram-A-Keyvani/deflang-lib) is the package of the language's own
+words. The rule: **a word is written in def-lang unless it cannot be**.
 C is for what def-lang is built on (arithmetic, text and list access, the clock, chance)
 and for the few words whose speed matters (`sum of`, `largest of`, comparisons). Words
 that only combine other words, like `average of`, `first of`, `last of`, `random item of`,
@@ -364,4 +388,4 @@ C bodies in libraries are trusted: nothing checks that they follow the rules abo
   `A0 means A1` and `or if that fails`.
 - Words that keep code for later, and libraries that change how lines are read.
 - Capital letters: `in upper case` and `in lower case` change English letters only.
-- Libraries are found beside the program or in `deflang-lib` (or `DEFLANG_LIB`); there is no installing.
+- Packages: no `update` or `tidy` command, and no list of names to add by (`add` takes the whole address).

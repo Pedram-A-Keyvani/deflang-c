@@ -1,5 +1,5 @@
-use forms
-use console
+use deflang-lib/forms
+use deflang-lib/console
 
 x is 1
 say x if x otherwise x is 2

@@ -1,6 +1,6 @@
-use console
-use logic
-use comparison
+use deflang-lib/console
+use deflang-lib/logic
+use deflang-lib/comparison
 
 say 3 > 2
 say 3 < 2

@@ -1,12 +1,12 @@
 // A word the line calls replaces a shared value the line has already read.
-use languages
-use statements
-use forms
-use console
-use math
-use lists
-use joined
-use tables
+use deflang-lib/languages
+use deflang-lib/statements
+use deflang-lib/forms
+use deflang-lib/console
+use deflang-lib/math
+use deflang-lib/lists
+use deflang-lib/joined
+use deflang-lib/tables
 
 shared items is ["x", "y"]
 shared word is "old " 1

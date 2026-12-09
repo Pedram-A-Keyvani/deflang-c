@@ -1,4 +1,4 @@
-use languages
+use deflang-lib/languages
 
 def a square
     "a square"

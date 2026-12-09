@@ -1,4 +1,4 @@
-use console
-use text
+use deflang-lib/console
+use deflang-lib/text
 
 say "a b" split by ""

@@ -1,5 +1,5 @@
 use ties/one
 use ties/two
-use console
+use deflang-lib/console
 
 say 1 shouted

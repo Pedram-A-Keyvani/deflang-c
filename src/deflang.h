@@ -76,10 +76,10 @@ typedef struct {
     List words;  /* of Word, lowest level first */
     List shared; /* of Line: C that a library's words share */
     List main;   /* of Line: the program's own lines */
+    const char *app;   /* what the app was called on the command line, for what to run to fix it */
     const char *state; /* the sections that are the kernel's: words, entries */
     const char *told;  /* `self` as the last run while compiling gave it back */
     List made;   /* of Word: words made for one use of a word that takes words as written */
-    const char *libraries; /* the folder of the standard libraries */
     bool reached_only; /* run while compiling: read only the bodies the lines come to */
     long version;      /* counts words made and changed */
     List globals;      /* of Global */
@@ -89,10 +89,10 @@ typedef struct {
 const char *level_text(int level); /* as written, `2.5`; empty for none */
 /* a name that words share while the app runs: one C variable */
 typedef struct { const char *name; struct Source *home; unsigned kinds; int number; bool set_by_words; } Global;
-Program *load(const char *file, const char *app, const char *libraries);
+Program *load(const char *file, const char *app);
 /* writes every phrase the file's lines are read with: tabbed for a tool, else to be read */
 void list_words(Program *program, bool tabbed);
-Program *load_all(const char *libraries); /* every library, to say which one a line wants */
+Program *load_all(void); /* every library of every package, to say which one a line wants */
 
 /* hooks: C that an entry (`language`, `modifier`, `statement`, `flag`) of a library runs while
  * the library is read. The libraries' C is compiled once and kept (hooks.c); it sees the kernel
@@ -186,15 +186,24 @@ char *translate(Program *program);
 Line *line_of(const Line *where, const char *text);
 /* what `lines` say, run with `self` made of the records of `state`; `program->told` is set */
 const char *compile_time(Program *program, const Line *where, List lines, const char *state);
-/* get.c: libraries fetched from git repositories */
-typedef struct { const char *name, *folder; } Installed;
-const char *library_cache(void);
-List installed_folders(const char *owner, const char *app); /* of Installed: what the folder's libs.txt lists */
-void check_installed(const char *folder, const char *app);
-void install_libraries(const char *folder, const char *app);
-void add_library(const char *folder, const char *app, const char *url, const char *version, const char *libraries);
-void remove_library(const char *folder, const char *name);
-const char *use_name(const char *libraries, const char *path); /* words.c */
+/* get.c: packages, fetched from git repositories */
+typedef struct Package {
+    const char *path, *name, *version, *folder; /* name: the last word of the address */
+    List needs; /* of Package: the ones it may use */
+} Package;
+const char *package_cache(void);
+void use_packages(const char *folder, const char *app); /* reads package.txt and package.sum; fetches nothing */
+const Package *app_package(void);
+List package_list(void);                  /* of Package: the app's own first */
+const Package *package_of(const char *file); /* the one a file is in: the app, for what is in no other */
+bool in_package(const char *file);        /* a file of a package other than the app's */
+void new_package(const char *folder, const char *app);
+void add_package(const char *folder, const char *app, const char *what);
+void remove_package(const char *folder, const char *app, const char *path);
+void install_packages(const char *folder, const char *app);
+void list_packages(const char *folder, const char *app);
+const char *app_folder(const char *file); /* words.c: where an app's package.txt is: its folder, or the nearest above with a main.def */
+const char *use_name(const char *from, const char *path); /* words.c: what a file at `from` writes to use the file `path` */
 bool build_c(const char *c, const char *out, const char *flags); /* main.c */
 #define HASH 14695981039346656037ull
 unsigned long long hash_of(const char *text, unsigned long long hash); /* hooks.c */

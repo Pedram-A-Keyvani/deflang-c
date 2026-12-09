@@ -1,0 +1,4 @@
+use parts/part
+use deflang-lib/console
+
+say from a part

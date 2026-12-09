@@ -1,8 +1,8 @@
-use forms
-use console
-use joined
-use tables
-use lists
+use deflang-lib/forms
+use deflang-lib/console
+use deflang-lib/joined
+use deflang-lib/tables
+use deflang-lib/lists
 
 t is a new table
 put 1 in t at "a"

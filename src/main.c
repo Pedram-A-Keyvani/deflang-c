@@ -19,10 +19,6 @@ const char *kernel_home(void) { /* where src/ and runtime/ are */
     if (slash) *slash = 0;
     return copy(path, strlen(path));
 }
-static const char *library(void) { /* the words: DEFLANG_LIB, or the deflang-lib folder beside this one */
-    const char *set = getenv("DEFLANG_LIB");
-    return set ? set : form("%s/../deflang-lib", kernel_home());
-}
 static int wait_for(char **arguments) {
     pid_t child = fork();
     if (child < 0) fail(NULL, "cannot start %s", arguments[0]);
@@ -60,27 +56,36 @@ bool build_c(const char *c, const char *out, const char *flags) {
 }
 
 int main(int count, char **arguments) {
-    static const char *commands[] = {"run", "build", "c", "kinds", "words", "read", "add", "install", "remove"};
-    bool known = false;
-    for (size_t i = 0; count > 2 && i < sizeof commands / sizeof *commands; i++) known |= !strcmp(arguments[1], commands[i]);
-    bool adds = known && !strcmp(arguments[1], "add"), removes = known && !strcmp(arguments[1], "remove");
-    if (!known || (adds && (count < 4 || count > 5)) || (removes && count != 4)) {
-        fputs("usage: deflang run|c|kinds|words|read PROGRAM\n       deflang build PROGRAM OUTPUT\n"
-              "       deflang add PROGRAM URL [VERSION]\n       deflang remove PROGRAM NAME\n       deflang install PROGRAM\n", stderr);
+    static const struct { const char *name; int arguments; const char *usage; } commands[] = {
+        {"run", 3, "run PROGRAM"}, {"build", 4, "build PROGRAM OUTPUT"}, {"c", 3, "c PROGRAM"}, {"kinds", 3, "kinds PROGRAM"},
+        {"words", 3, "words PROGRAM"}, {"read", 3, "read PROGRAM"}, {"new", 3, "new PROGRAM"}, {"add", 4, "add PROGRAM PACKAGE[@VERSION]"},
+        {"remove", 4, "remove PROGRAM PACKAGE"}, {"install", 3, "install PROGRAM"}, {"list", 3, "list PROGRAM"}};
+    size_t chosen = sizeof commands / sizeof *commands;
+    for (size_t i = 0; count > 1 && i < chosen; i++)
+        if (!strcmp(arguments[1], commands[i].name)) chosen = i;
+    bool tabs = chosen < sizeof commands / sizeof *commands && !strcmp(commands[chosen].name, "words") && count == 4 && !strcmp(arguments[3], "--tabs");
+    if (chosen == sizeof commands / sizeof *commands || (count != commands[chosen].arguments && !(tabs))) {
+        fputs("usage:", stderr);
+        for (size_t i = 0; i < sizeof commands / sizeof *commands; i++) fprintf(stderr, "%s deflang %s\n", i ? "      " : "", commands[i].usage);
         return 2;
     }
     const char *app = arguments[2], *path = app;
     struct stat found;
     if (!stat(path, &found) && S_ISDIR(found.st_mode)) path = form("%s/main.def", path);
-    if (adds || removes || !strcmp(arguments[1], "install")) {
-        if (access(path, F_OK) && stat(app, &found)) fail(NULL, "there is no %s", app);
-        const char *slash = strrchr(path, '/'), *folder = slash ? copy(path, slash - path) : ".";
-        if (adds) add_library(folder, app, arguments[3], count > 4 ? arguments[4] : NULL, library());
-        else if (removes) remove_library(folder, arguments[3]);
-        else install_libraries(folder, app);
+    const char *command = arguments[1];
+    if (!strcmp(command, "new")) {
+        new_package(app, app);
         return fflush(stdout) != 0;
     }
-    Program *program = load(path, app, library());
+    if (!strcmp(command, "add") || !strcmp(command, "remove") || !strcmp(command, "install") || !strcmp(command, "list")) {
+        const char *folder = app_folder(path);
+        if (!strcmp(command, "add")) add_package(folder, app, arguments[3]);
+        else if (!strcmp(command, "remove")) remove_package(folder, app, arguments[3]);
+        else if (!strcmp(command, "install")) install_packages(folder, app);
+        else list_packages(folder, app);
+        return fflush(stdout) != 0;
+    }
+    Program *program = load(path, app);
     if (!strcmp(arguments[1], "words")) {
         list_words(program, count > 3 && !strcmp(arguments[3], "--tabs"));
         return fflush(stdout) != 0;

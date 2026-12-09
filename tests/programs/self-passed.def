@@ -1,7 +1,7 @@
 // What a used file borrowed is not passed on.
 use views/trip
 use views/units
-use console
+use deflang-lib/console
 
 say 1 mile in metres
 say 1 km in metres

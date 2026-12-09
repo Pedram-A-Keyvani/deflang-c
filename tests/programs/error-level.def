@@ -1,6 +1,6 @@
-use languages
-use flags
-use console
+use deflang-lib/languages
+use deflang-lib/flags
+use deflang-lib/console
 
 def[level high] ONE doubled
     ONE * 2

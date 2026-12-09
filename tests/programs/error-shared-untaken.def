@@ -1,5 +1,5 @@
 // Using a file does not take its shared names.
 use views/counter
-use console
+use deflang-lib/console
 
 say visits

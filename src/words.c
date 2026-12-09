@@ -17,7 +17,7 @@ typedef struct {
     Slot *define, *body, *line;
     Source *home;            /* the file that declared it: it reaches that file and those that use it */
 } Entry;
-typedef struct { Program *program; const char *libraries; List loaded; List entries, pending; int slots; Word *last; /* the word defined last */ const char *app, *app_folder; } Loading;
+typedef struct { Program *program; List loaded; List entries, pending; int slots; Word *last; /* the word defined last */ const char *app, *app_folder; } Loading;
 
 bool is_slot(const char *text, int *number) {
     if (text[0] != 'A' || text[1] < '0' || text[1] > '7' || text[2]) return false;
@@ -208,33 +208,18 @@ static bool uses(const Source *from, const Source *home) {
 static bool reaches(const Entry *entry, const Line *line) {
     return !line || uses(line->source, entry->home) || (line->also && uses(line->also, entry->home));
 }
-/* the folder of the installed library a file is in, or NULL */
-static const char *installed_root(const char *path) {
-    const char *cache = realpath(library_cache(), NULL), *whole = realpath(path, NULL);
-    size_t length = cache ? strlen(cache) : 0;
-    if (!length || !whole || strncmp(whole, cache, length) || whole[length] != '/') return NULL;
-    const char *slash = strchr(whole + length + 1, '/');
-    return slash ? copy(whole, slash - whole) : NULL;
+/* what a file at `from` writes to `use` the file `path`: a file of its own package by its place in
+ * the package (a folder gives its name), one of another package by that package's name first */
+const char *use_name(const char *from, const char *path) {
+    const Package *in = package_of(path), *where = package_of(from);
+    const char *whole = realpath(path, NULL);
+    if (!in || !whole) return copy(strrchr(path, '/') + 1, strlen(strrchr(path, '/') + 1) - 4);
+    const char *inside = whole + strlen(in->folder) + 1, *slash = strchr(inside, '/');
+    const char *name = slash ? copy(inside, slash - inside) : copy(inside, strlen(inside) - 4);
+    return in == where ? name : form("%s/%s", in->name, name);
 }
-/* what to `use` for a file: a file in a folder of the libraries goes by the folder's name */
-const char *use_name(const char *libraries, const char *path) {
-    const char *root = realpath(libraries, NULL), *name = strrchr(path, '/') + 1;
-    const char *installed = installed_root(path);
-    if (installed) {
-        const char *inside = realpath(path, NULL) + strlen(installed) + 1, *slash = strchr(inside, '/');
-        if (slash) return copy(inside, slash - inside);
-        const char *folder = strrchr(installed, '/') + 1;
-        return copy(folder, strcspn(folder, "@"));
-    }
-    size_t length = root ? strlen(root) : 0;
-    if (length && !strncmp(path, root, length) && path[length] == '/') {
-        const char *inside = path + length + 1, *slash = strchr(inside, '/');
-        if (slash) return copy(inside, slash - inside);
-    }
-    return copy(name, strlen(name) - 4);
-}
-static _Noreturn void unused(const char *libraries, const Line *line, const Entry *entry) {
-    fail(line, "cannot read this line without `use %s`", use_name(libraries, entry->home->path));
+static _Noreturn void unused(const Line *line, const Entry *entry) {
+    fail(line, "cannot read this line without `use %s`", use_name(line->file, entry->home->path));
 }
 
 static Entry *entry_of(Loading *loading, const Line *line, const char *kind, const char *text, const char **rest) {
@@ -317,11 +302,21 @@ static List files_in(const char *folder) {
     }
     return files;
 }
-/* The files `NAME` means for a line: NAME.def, beside the line's file or in deflang-lib, or
- * every file of the folder NAME in either; or the library NAME (or NAME/PART) that the libs.txt
- * of the app, or of the line's own library, lists. A folder in a listed library adds to the
- * folder of the same name. Anything else that has a name twice is an error. A file never means
- * itself. */
+/* The app a file belongs to: its folder, or the nearest above it that has a main.def. */
+const char *app_folder(const char *file) {
+    const char *slash = strrchr(file, '/'), *here = slash ? copy(file, slash - file) : ".";
+    char *folder = realpath(here, NULL);
+    while (folder && *folder) {
+        if (!access(form("%s/main.def", folder), F_OK)) return folder;
+        *strrchr(folder, '/') = 0;
+    }
+    return here;
+}
+/* The files `NAME` means for a line: NAME.def, or every file of the folder NAME, beside the line's
+ * file or at the top of its package; or a library of a package the line's package needs, written
+ * PACKAGE/NAME with PACKAGE the package's address or last word (`deflang-lib/math`), and by
+ * itself every file at the top of the package. Anything else that has a name twice is an error.
+ * A file never means itself. */
 typedef struct { const char *self, *name; const Line *line; const char *file, *folder; List files; } Search;
 static void has_file(Search *search, const char *path) {
     const char *whole = realpath(path, NULL);
@@ -339,29 +334,41 @@ static void has_folder(Search *search, const char *folder) {
         push(&search->files, found.at[f]);
     }
 }
-static List named(Loading *loading, const Line *line, const char *name) {
+/* what follows `prefix` in `name`, when `name` is `prefix` or `prefix/...` */
+static const char *after_package(const char *name, const char *prefix) {
+    size_t length = strlen(prefix);
+    if (strncmp(name, prefix, length) || (name[length] && name[length] != '/')) return NULL;
+    return name[length] ? name + length + 1 : name + length;
+}
+static List named(const Line *line, const char *name) {
     const char *slash = strrchr(line->file, '/');
     const char *here = slash ? copy(line->file, slash - line->file) : ".";
-    const char *places[] = {here, loading->libraries};
-    const char *seen = NULL, *own = installed_root(line->file);
+    const Package *owner = package_of(line->file);
+    const char *places[] = {here, owner->folder};
+    List seen = {0};
     Search search = {realpath(line->file, NULL), name, line, NULL, NULL, {0}};
     for (int i = 0; i < 2; i++) {
         const char *place = realpath(places[i], NULL);
-        if (!place || (seen && !strcmp(seen, place))) continue;
-        seen = place;
+        bool again = !place;
+        for (size_t s = 0; !again && s < seen.length; s++) again = !strcmp(seen.at[s], place);
+        if (again) continue;
+        push(&seen, (void *)place);
         has_file(&search, form("%s/%s.def", places[i], name));
         has_folder(&search, form("%s/%s", places[i], name));
     }
-    const char *part = strchr(name, '/'), *first = part ? copy(name, part - name) : name;
-    List installed = installed_folders(own ? own : loading->app_folder, loading->app);
-    for (size_t i = 0; i < installed.length; i++) {
-        const Installed *library = installed.at[i];
-        if (!strcmp(library->name, first)) {
-            if (part) has_file(&search, form("%s/%s.def", library->folder, part + 1));
-            has_folder(&search, part ? form("%s/%s", library->folder, part + 1) : library->folder);
-        } else has_folder(&search, form("%s/%s", library->folder, name));
+    const Package *from = NULL;
+    for (size_t i = 0; i < owner->needs.length && !search.files.length; i++) {
+        const Package *package = owner->needs.at[i];
+        const char *rest = after_package(name, package->path);
+        if (!rest) rest = after_package(name, package->name);
+        if (!rest) continue;
+        if (from) fail(line, "%s and %s are both called %s: write the whole address", from->path, package->path, package->name);
+        from = package;
+        if (*rest) has_file(&search, form("%s/%s.def", package->folder, rest));
+        has_folder(&search, *rest ? form("%s/%s", package->folder, rest) : package->folder);
+        if (!search.files.length) fail(line, "%s has no library %s", package->path, rest);
     }
-    if (!search.files.length) fail(line, "there is no library %s", name);
+    if (!search.files.length) fail(line, strchr(name, '/') ? "there is no library %s: is its package in package.txt? (`deflang add`)" : "there is no library %s", name);
     return search.files;
 }
 static void use(Loading *loading, Line *line, const char *name) {
@@ -372,7 +379,7 @@ static void use(Loading *loading, Line *line, const char *name) {
         bool renamed = said.length == 3 && !strcmp(said.at[1].text, "as");
         if (said.length != 1 && !renamed) fail(line, "write `use NAME from FILE` or `use NAME as OTHER from FILE`");
         const char *wanted = said.at[0].text, *as = said.at[renamed ? 2 : 0].text, *file = from + strlen(" from ");
-        List files = named(loading, line, file);
+        List files = named(line, file);
         Global *found = NULL;
         for (size_t f = 0; f < files.length; f++) {
             Source *source = load_file(loading, files.at[f], false);
@@ -395,18 +402,20 @@ static void use(Loading *loading, Line *line, const char *name) {
         push(&line->source->takes, made);
         return;
     }
-    /* `use kernel`, `use kernel as NAME`: the file reaches the kernel by that name */
-    const char *called;
-    bool bare = !strcmp(name, "kernel");
-    if (bare || (starts(name, "kernel", &called) && starts(called, "as", &called))) {
-        const char *as = bare ? "kernel" : called;
+    /* `use PACKAGE/kernel`, `use PACKAGE/kernel as NAME`: the file reaches the kernel by that name */
+    const char *called = NULL, *target = name, *as_at = strstr(name, " as ");
+    if (as_at) target = copy(name, as_at - name), called = as_at + 4;
+    const char *last = strrchr(target, '/');
+    if (!strcmp(last ? last + 1 : target, "kernel")) {
+        const char *as = called ? called : "kernel";
         for (const char *c = as; *c; c++)
-            if (!is_name_char(*c)) fail(line, "write `use kernel` or `use kernel as NAME`, with one word for NAME");
+            if (!is_name_char(*c)) fail(line, "write `use .../kernel` or `use .../kernel as NAME`, with one word for NAME");
         line->source->kernel = as;
-        push(&line->source->uses, load_file(loading, form("%s/kernel.def", loading->libraries), false));
+        List files = named(line, target);
+        for (size_t f = 0; f < files.length; f++) push(&line->source->uses, load_file(loading, files.at[f], false));
         return;
     }
-    List files = named(loading, line, name), used = {0};
+    List files = named(line, name), used = {0};
     for (size_t f = 0; f < files.length; f++) {
         Source *source = load_file(loading, files.at[f], false);
         push(&used, source);
@@ -650,7 +659,7 @@ static Source *load_file(Loading *loading, const char *path, bool is_program) {
             }
             Entry *other = entry_of(loading, NULL, "language", at, &after);
             if (other && !reaches(other, line)) hidden = other;
-            if (other && hidden) unused(loading->libraries, line, hidden);
+            if (other && hidden) unused(line, hidden);
         }
         Hook hook = {program, line, NULL, loading->last, NULL, {0}, {0}, is_program, false};
         if (!language) {
@@ -658,7 +667,7 @@ static Source *load_file(Loading *loading, const char *path, bool is_program) {
             Entry *statement = written_by(loading, line, "statement", line, &hook);
             if (!statement && !is_program) {
                 Entry *hidden = written_by(loading, NULL, "statement", line, &hook);
-                if (hidden) unused(loading->libraries, line, hidden);
+                if (hidden) unused(line, hidden);
             }
             if (statement) run(loading, statement->line, &hook);
             if (statement && !hook.declined) {
@@ -705,7 +714,7 @@ static Source *load_file(Loading *loading, const char *path, bool is_program) {
                     Entry *flag = written_by(loading, written, "flag", written, &hook);
                     if (!flag) {
                         Entry *hidden = written_by(loading, NULL, "flag", written, &hook);
-                        if (hidden) unused(loading->libraries, line, hidden);
+                        if (hidden) unused(line, hidden);
                         fail(line, "there is no flag `%s`", one);
                     }
                     /* the line without this flag, which a flag may repeat or change */
@@ -778,25 +787,27 @@ void list_words(Program *program, bool tabbed) {
     }
 }
 
-Program *load_all(const char *libraries) {
-    Loading loading = {take(sizeof(Program)), libraries, {0}, {0}, {0}, 0, NULL, "", libraries};
-    loading.program->libraries = libraries;
+Program *load_all(void) {
+    Loading loading = {take(sizeof(Program)), {0}, {0}, {0}, 0, NULL, "", ""};
     loading.program->state = loading.program->told = "";
-    struct dirent **found;
-    int count = scandir(libraries, &found, NULL, alphasort);
-    for (int i = -1; i < count; i++) { /* the folder itself, then each folder in it */
-        if (i >= 0 && found[i]->d_name[0] == '.') continue;
-        List files = files_in(i < 0 ? libraries : form("%s/%s", libraries, found[i]->d_name));
-        for (size_t f = 0; f < files.length; f++) load_file(&loading, files.at[f], false);
+    List packages = package_list();
+    for (size_t p = 1; p < packages.length; p++) {
+        const char *folder = ((Package *)packages.at[p])->folder;
+        struct dirent **found;
+        int count = scandir(folder, &found, NULL, alphasort);
+        for (int i = -1; i < count; i++) { /* the folder itself, then each folder in it */
+            if (i >= 0 && found[i]->d_name[0] == '.') continue;
+            List files = files_in(i < 0 ? folder : form("%s/%s", folder, found[i]->d_name));
+            for (size_t f = 0; f < files.length; f++) load_file(&loading, files.at[f], false);
+        }
     }
     return loading.program;
 }
 
-Program *load(const char *file, const char *app, const char *libraries) {
-    const char *slash = strrchr(file, '/');
-    Loading loading = {take(sizeof(Program)), libraries, {0}, {0}, {0}, 0, NULL, app, slash ? copy(file, slash - file) : "."};
-    check_installed(loading.app_folder, app);
-    loading.program->libraries = libraries;
+Program *load(const char *file, const char *app) {
+    use_packages(app_folder(file), app);
+    Loading loading = {take(sizeof(Program)), {0}, {0}, {0}, 0, NULL, app, app_folder(file)};
+    loading.program->app = app;
     loading.program->state = loading.program->told = "";
     loading.program->top = load_file(&loading, file, true);
     loading.program->state = state_of(&loading, ((Source *)loading.loaded.at[0]), NULL);

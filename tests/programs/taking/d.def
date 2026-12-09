@@ -1,6 +1,6 @@
-use languages
-use forms
-use math
+use deflang-lib/languages
+use deflang-lib/forms
+use deflang-lib/math
 use a_var as a_shared from a
 
 def both_vars

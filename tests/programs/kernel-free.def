@@ -1,10 +1,10 @@
 // Without `use kernel`, a library word still works, and the names are free.
 use views/named
-use console
-use forms
-use tables
-use languages
-use joined
+use deflang-lib/console
+use deflang-lib/forms
+use deflang-lib/tables
+use deflang-lib/languages
+use deflang-lib/joined
 
 self is 1
 kernel is a new table

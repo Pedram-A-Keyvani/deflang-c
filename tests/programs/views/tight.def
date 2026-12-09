@@ -1,6 +1,6 @@
-use kernel as self
-use forms
-use tables
-use math
+use deflang-lib/kernel as self
+use deflang-lib/forms
+use deflang-lib/tables
+use deflang-lib/math
 
 self["words"]["A + B"]["level"] is self["words"]["A * B"]["level"]

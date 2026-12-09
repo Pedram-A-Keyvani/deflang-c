@@ -1,7 +1,7 @@
-use languages
-use statements
-use forms
-use math
+use deflang-lib/languages
+use deflang-lib/statements
+use deflang-lib/forms
+use deflang-lib/math
 
 shared visits is 100
 

@@ -1,7 +1,7 @@
 // Two used files change one word differently.
 use views/tight
 use views/tighter
-use math
-use console
+use deflang-lib/math
+use deflang-lib/console
 
 say 1 + 2 * 3

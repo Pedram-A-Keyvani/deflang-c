@@ -1,5 +1,5 @@
 // What a file took is not passed on.
 use taking/c
-use console
+use deflang-lib/console
 
 say a_var

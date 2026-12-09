@@ -1,7 +1,7 @@
-use forms
-use console
-use math
-use lists
+use deflang-lib/forms
+use deflang-lib/console
+use deflang-lib/math
+use deflang-lib/lists
 
 items is [3, 9, 2]
 add 10 to items

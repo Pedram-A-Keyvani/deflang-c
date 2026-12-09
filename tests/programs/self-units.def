@@ -1,10 +1,10 @@
-use languages
-use forms
-use console
-use tables
-use math
-use formats
-use kernel as self
+use deflang-lib/languages
+use deflang-lib/forms
+use deflang-lib/console
+use deflang-lib/tables
+use deflang-lib/math
+use deflang-lib/formats
+use deflang-lib/kernel as self
 
 // a section of self that the compiler knows nothing about
 self["units"] is a new table

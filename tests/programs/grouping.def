@@ -1,8 +1,8 @@
-use forms
-use console
-use math
-use logic
-use comparison
+use deflang-lib/forms
+use deflang-lib/console
+use deflang-lib/math
+use deflang-lib/logic
+use deflang-lib/comparison
 x is 5
 y is 2
 say both x > 3 and y < 5

@@ -384,16 +384,16 @@ static Reading read_whole(Program *program, Scope *scope, Line *line, Statement 
     return r;
 }
 /* adds `use X` for each file whose words the reading takes and the line's file does not use */
-static void missing(const char *libraries, const Line *line, const Node *node, Text *needed) {
+static void missing(const Line *line, const Node *node, Text *needed) {
     if (!node) return;
     const char *path = node->word ? node->word->line->source->path : NULL;
     bool used = path && !strcmp(path, line->source->path);
     for (size_t i = 0; path && i < line->source->uses.length; i++) used |= !strcmp(((Source *)line->source->uses.at[i])->path, path);
     if (path && !used) {
-        const char *use = form("`use %s`", use_name(libraries, path));
+        const char *use = form("`use %s`", use_name(line->file, path));
         if (!needed->length || !strstr(needed->at, use)) add(needed, "%s%s", needed->length ? " and " : "", use);
     }
-    for (int i = 0; i < node->length; i++) missing(libraries, line, node->at[i], needed);
+    for (int i = 0; i < node->length; i++) missing(line, node->at[i], needed);
 }
 
 /* reads the line again with every word of `program`, and says which files it took */
@@ -409,7 +409,7 @@ static void wanted(Program *program, const Scope *scope, Line *line, Text *neede
     line->sees_all = true;
     read_whole(program, &more, line, &tried);
     line->sees_all = false;
-    if (tried.node) missing(program->libraries, line, tried.node, needed);
+    if (tried.node) missing(line, tried.node, needed);
 }
 
 static List statements(Program *program, List *lines, Scope *scope) {
@@ -422,7 +422,7 @@ static List statements(Program *program, List *lines, Scope *scope) {
         if (!statement->node && !line->sees_all) { /* would words of a file not used here read it? */
             Text needed = {0};
             wanted(program, scope, line, &needed);
-            if (!needed.length) wanted(load_all(program->libraries), scope, line, &needed);
+            if (!needed.length) wanted(load_all(), scope, line, &needed);
             if (needed.length) fail(line, "cannot read this line without %s", needed.at);
             for (int t = 0; t < r.tokens.length; t++) /* a name a used file shares, not taken here */
                 for (size_t g = 0; g < program->globals.length; g++) {

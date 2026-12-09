@@ -1,5 +1,5 @@
-use languages
-use math
+use deflang-lib/languages
+use deflang-lib/math
 
 def area of SIDE
     SIDE * SIDE

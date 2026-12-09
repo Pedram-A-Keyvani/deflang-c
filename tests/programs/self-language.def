@@ -1,12 +1,12 @@
-use languages
-use modifiers
-use forms
-use console
-use joined
-use tables
-use math
-use formats
-use kernel as self
+use deflang-lib/languages
+use deflang-lib/modifiers
+use deflang-lib/forms
+use deflang-lib/console
+use deflang-lib/joined
+use deflang-lib/tables
+use deflang-lib/math
+use deflang-lib/formats
+use deflang-lib/kernel as self
 
 def A0 plus A1
     "(" A0 " plus " A1 ")"

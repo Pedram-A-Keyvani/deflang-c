@@ -1,4 +1,4 @@
-use console
-use math
+use deflang-lib/console
+use deflang-lib/math
 
 say "a" + 1

@@ -1,7 +1,7 @@
-use languages
-use forms
-use console
-use comparison
+use deflang-lib/languages
+use deflang-lib/forms
+use deflang-lib/console
+use deflang-lib/comparison
 
 def sign of A0
     "less" if A0 < 0 otherwise "more" if A0 > 0 otherwise "none"

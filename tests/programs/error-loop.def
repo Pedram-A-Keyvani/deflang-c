@@ -1,5 +1,5 @@
-use forms
-use console
+use deflang-lib/forms
+use deflang-lib/console
 
 x is 2.5
 for each n in x : say n

@@ -1,4 +1,4 @@
-use forms
-use console
+use deflang-lib/forms
+use deflang-lib/console
 
 repeat "a" times : say "x"

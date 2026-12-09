@@ -1,9 +1,9 @@
 // Each file names the kernel as it likes; a library keeps working under its own name.
 use views/named
-use kernel
-use console
-use forms
-use tables
+use deflang-lib/kernel
+use deflang-lib/console
+use deflang-lib/forms
+use deflang-lib/tables
 
 kernel["units"]["mile"] is 1609
 

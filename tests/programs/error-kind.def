@@ -1,6 +1,6 @@
-use console
-use text
-use lists
+use deflang-lib/console
+use deflang-lib/text
+use deflang-lib/lists
 
 say words of 3
 say count of 3

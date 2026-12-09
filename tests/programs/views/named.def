@@ -1,8 +1,8 @@
-use languages
-use kernel as language
-use forms
-use tables
-use math
+use deflang-lib/languages
+use deflang-lib/kernel as language
+use deflang-lib/forms
+use deflang-lib/tables
+use deflang-lib/math
 
 language["units"] is a new table
 language["units"]["km"] is 1000

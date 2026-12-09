@@ -1,7 +1,7 @@
 // A name a file does not take is its own, though a file it uses shares one.
 use views/counter
-use console
-use forms
+use deflang-lib/console
+use deflang-lib/forms
 
 visits is 3
 say visits

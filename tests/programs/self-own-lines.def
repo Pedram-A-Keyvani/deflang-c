@@ -1,9 +1,9 @@
 // The library keeps its own values in its own lines.
 use views/units
-use kernel as self
-use console
-use forms
-use tables
+use deflang-lib/kernel as self
+use deflang-lib/console
+use deflang-lib/forms
+use deflang-lib/tables
 
 self["units"]["km"] is 999
 

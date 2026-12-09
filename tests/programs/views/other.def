@@ -1,5 +1,5 @@
-use languages
-use statements
-use forms
+use deflang-lib/languages
+use deflang-lib/statements
+use deflang-lib/forms
 
 shared visits is 1

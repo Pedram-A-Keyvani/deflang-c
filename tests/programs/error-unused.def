@@ -1,4 +1,4 @@
 // A line wants a word that no file here has used.
-use console
+use deflang-lib/console
 
 say 1 + 1

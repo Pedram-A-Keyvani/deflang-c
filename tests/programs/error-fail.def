@@ -1,5 +1,5 @@
-use errors
-use joined
-use math
+use deflang-lib/errors
+use deflang-lib/joined
+use deflang-lib/math
 
 fail with "no " 1 + 1

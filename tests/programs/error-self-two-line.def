@@ -1,9 +1,9 @@
 // A line that reads a value two used files set differently has no answer.
 use views/rate5
 use views/rate9
-use kernel as self
-use console
-use forms
-use tables
+use deflang-lib/kernel as self
+use deflang-lib/console
+use deflang-lib/forms
+use deflang-lib/tables
 
 self["x"] is self["rate"]

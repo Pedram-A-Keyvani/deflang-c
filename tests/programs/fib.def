@@ -1,8 +1,8 @@
-use languages
-use forms
-use console
-use comparison
-use math
+use deflang-lib/languages
+use deflang-lib/forms
+use deflang-lib/console
+use deflang-lib/comparison
+use deflang-lib/math
 
 def fibonacci A0
     lower is A0 - 1

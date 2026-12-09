@@ -1,5 +1,5 @@
-use kernel as self
-use forms
-use tables
+use deflang-lib/kernel as self
+use deflang-lib/forms
+use deflang-lib/tables
 
 self["rate"] is 9

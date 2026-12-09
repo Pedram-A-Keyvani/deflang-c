@@ -1,5 +1,5 @@
-use languages
-use forms
+use deflang-lib/languages
+use deflang-lib/forms
 
 def f A0
     A0 is 2

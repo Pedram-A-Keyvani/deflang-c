@@ -1,12 +1,12 @@
 // A value looked up in self reaches the app as the kind it is.
-use languages
-use forms
-use console
-use logic
-use tables
-use math
-use formats
-use kernel as self
+use deflang-lib/languages
+use deflang-lib/forms
+use deflang-lib/console
+use deflang-lib/logic
+use deflang-lib/tables
+use deflang-lib/math
+use deflang-lib/formats
+use deflang-lib/kernel as self
 
 self["r"] is a new table
 self["r"]["many"] is 1000

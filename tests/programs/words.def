@@ -1,9 +1,9 @@
-use languages
-use forms
-use console
-use math
-use text
-use lists
+use deflang-lib/languages
+use deflang-lib/forms
+use deflang-lib/console
+use deflang-lib/math
+use deflang-lib/text
+use deflang-lib/lists
 
 def measure A0
     letters is 0

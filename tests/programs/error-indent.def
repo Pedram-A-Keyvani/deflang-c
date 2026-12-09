@@ -1,4 +1,4 @@
-use console
+use deflang-lib/console
 
 say 1
     say 2

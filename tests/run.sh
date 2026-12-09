@@ -41,5 +41,8 @@ for program in *.def; do
     echo "FAILED $name (exit $status)"
     head -20 "$out" "$err"
 done
+# an app in a folder: a file below it uses a library at its top
+total=$((total + 1))
+[ "$(../../deflang run app 2>&1)" = top ] && ../../deflang read app/parts/part.def >/dev/null 2>&1 || { failed=$((failed + 1)); echo "FAILED app: a file below the app's top does not see it"; }
 echo "$total programs, $failed failed"
 [ $failed = 0 ]

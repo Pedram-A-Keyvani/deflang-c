@@ -1,7 +1,7 @@
 // A used library does not hand on its name for the kernel.
 use views/named
-use console
-use forms
-use tables
+use deflang-lib/console
+use deflang-lib/forms
+use deflang-lib/tables
 
 language["units"]["mile"] is 1609

@@ -1,5 +1,5 @@
-use languages
-use console
+use deflang-lib/languages
+use deflang-lib/console
 
 def f A0
     f A0

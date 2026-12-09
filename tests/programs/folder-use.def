@@ -1,5 +1,5 @@
 use figures
-use console
+use deflang-lib/console
 
 say a circle
 say a square
