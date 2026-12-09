@@ -3,19 +3,34 @@
 A phrase-based language that compiles to one native executable. The compiler is
 small and written in C; the words are in libraries.
 
+## Install
+
+It needs Linux, `git`, `make` and `gcc`.
+
 ```console
-make
-./deflang run ../deflang-sample/times-table
-./deflang build ../deflang-sample/bmi bmi
-./deflang c ../deflang-sample/benchmarks/fib.def        # the C it writes
-./deflang kinds ../deflang-sample/benchmarks/fib.def    # the kinds of value it worked out
-./deflang words ../deflang-sample/benchmarks/fib.def    # every phrase the file's lines are read with, and where it is
-./deflang read ../deflang-sample/benchmarks/fib.def     # how each line is grouped, for the editor to show
-make check
+git clone https://github.com/Pedram-A-Keyvani/deflang-c.git
+git clone https://github.com/Pedram-A-Keyvani/deflang-lib.git
+make -C deflang-c install
 ```
 
-It needs `make` and `gcc`, and the `deflang-lib` folder beside this one. Sample programs are in
-[deflang-sample](https://github.com/Pedram-A-Keyvani/deflang-sample).
+This builds the compiler and links it as `deflang` in `~/.local/bin`, which must be on your PATH.
+Keep `deflang-lib` beside `deflang-c`. `make -C deflang-c uninstall` removes the link.
+
+## Commands
+
+Every command is `deflang COMMAND PROGRAM`. PROGRAM is a `.def` file, or a folder with a `main.def`.
+
+| Command | Does |
+|---|---|
+| `deflang run PROGRAM` | runs it |
+| `deflang build PROGRAM OUTPUT` | makes the executable OUTPUT |
+| `deflang c PROGRAM` | shows the C it writes |
+| `deflang kinds PROGRAM` | shows the kinds of value it worked out |
+| `deflang words PROGRAM` | lists every phrase its lines are read with, and where it is |
+| `deflang read PROGRAM` | shows how each line is grouped, for the editor |
+
+Sample programs are in [deflang-sample](https://github.com/Pedram-A-Keyvani/deflang-sample).
+To test the compiler: `make -C deflang-c check`.
 
 ## The language
 

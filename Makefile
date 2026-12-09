@@ -5,8 +5,19 @@ SOURCES = src/main.c src/memory.c src/source.c src/words.c src/views.c src/show.
 deflang: $(SOURCES) src/deflang.h
 	$(CC) $(CFLAGS) -rdynamic $(SOURCES) -ldl -o $@
 
+# `deflang` as a command: a link to this folder's, so that it finds runtime/ and ../deflang-lib
+BIN ?= $(HOME)/.local/bin
+install: deflang
+	mkdir -p $(BIN)
+	ln -sfn $(CURDIR)/deflang $(BIN)/deflang
+
+uninstall:
+	rm -f $(BIN)/deflang
+
 check: deflang
 	sh tests/run.sh
+
+.PHONY: install uninstall check clean
 
 clean:
 	rm -f deflang
