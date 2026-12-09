@@ -5,23 +5,28 @@ small and written in C; the words are in libraries.
 
 ```console
 make
-./deflang run examples/times-table
-./deflang build examples/bmi bmi
-./deflang c examples/fib.def        # the C it writes
-./deflang kinds examples/fib.def    # the kinds of value it worked out
-./deflang words examples/fib.def    # every phrase the file's lines are read with, and where it is
-./deflang read examples/fib.def     # how each line is grouped, for the editor to show
+./deflang run ../deflang-sample/times-table
+./deflang build ../deflang-sample/bmi bmi
+./deflang c ../deflang-sample/benchmarks/fib.def        # the C it writes
+./deflang kinds ../deflang-sample/benchmarks/fib.def    # the kinds of value it worked out
+./deflang words ../deflang-sample/benchmarks/fib.def    # every phrase the file's lines are read with, and where it is
+./deflang read ../deflang-sample/benchmarks/fib.def     # how each line is grouped, for the editor to show
 make check
 ```
 
-It needs `make` and `gcc`, and the `deflang-lib` folder beside this one.
+It needs `make` and `gcc`, and the `deflang-lib` folder beside this one. Sample programs are in
+[deflang-sample](https://github.com/Pedram-A-Keyvani/deflang-sample).
 
 ## The language
 
 A program is a file of lines. `use` brings in a library.
 
 ```
-use phrases
+use languages      // to write `def`
+use forms          // is, if ... otherwise
+use console        // give, say
+use comparison     // <
+use math           // + -
 
 def fibonacci NUMBER
     lower is NUMBER - 1
@@ -269,13 +274,17 @@ that only combine other words, like `average of`, `first of`, `last of`, `random
 
 An error inside a library word is reported at the line of the program that used it.
 
+## In the editor
+
+[deflang-editor](https://github.com/Pedram-A-Keyvani/deflang-editor), the VS Code extension, asks
+the compiler which words a file sees and how its lines are grouped.
+
 ## Layout
 
 | Folder | Holds |
 |---|---|
 | `src/` | the compiler: lines, words, reading, working out kinds, writing C |
 | `runtime/` | what every executable carries: values, memory, errors |
-| `examples/` | sample programs |
 | `tests/` | programs with the output they must give |
 
 ## Memory safety
@@ -295,10 +304,8 @@ C bodies in libraries are trusted: nothing checks that they follow the rules abo
 
 - Kinds are not followed into lists and tables: what comes out of one is checked
   while running, and every item takes the room of any value.
-- Not yet ported from the old library: files, web, server, `every … seconds`,
-  `A0 means A1`, the `is a number` questions, `fail with`, `or if that fails`,
-  `as json`/`as html`, templates, number words and `A0 over A1`.
+- Not yet ported from the old library: files, web, server, templates, `every … seconds`,
+  `A0 means A1` and `or if that fails`.
 - Words that keep code for later, and libraries that change how lines are read.
 - Capital letters: `in upper case` and `in lower case` change English letters only.
 - Libraries are found beside the program or in `deflang-lib` (or `DEFLANG_LIB`); there is no installing.
-- Editor support.

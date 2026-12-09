@@ -1,5 +1,0 @@
-use console
-use table
-
-give number
-times table of number
