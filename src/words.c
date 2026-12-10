@@ -758,7 +758,7 @@ static void run_def_hook(Loading *loading, Slot *slot, Hook *hook) {
     run_self(loading, hook->line, body, hook->word);
 }
 
-/* The lines below a word of C: a `given` line for each version, with the kinds of A0, A1, ... and
+/* The lines below a word of C: a `given` line for each version, with the kinds of its arguments and
  * `gives` the kinds it makes, and an `answers` line for a question the compiler can answer. */
 static void read_versions(Word *word) {
     static const char *kinds[] = {"value", "int", "float", "text", "list", "table", "range", "bool", "nothing"};
@@ -789,10 +789,10 @@ static void read_versions(Word *word) {
             if (!strcmp(kind, "nothing") && !word->takes) continue;
             bool known = false;
             for (int k = 0; k < 6; k++) known |= !strcmp(kind, kinds[k]);
-            if (!known || taken >= word->takes) fail(line, "`given` lists one kind for each of A0, A1, ...");
+            if (!known || taken >= word->takes) fail(line, "`given` lists one kind for each argument, in order");
             version->given[taken++] = kind;
         }
-        if (taken != word->takes) fail(line, "`given` lists one kind for each of A0, A1, ...");
+        if (taken != word->takes) fail(line, "`given` lists one kind for each argument, in order");
         for (; t < tokens.length; t += 2) { /* gives KIND, or gives KIND or KIND ... */
             if (t + 1 >= tokens.length || (version->gives && strcmp(tokens.at[t].text, "or"))) fail(line, "`gives` names a kind, or kinds with `or` between");
             const char *found = NULL;
