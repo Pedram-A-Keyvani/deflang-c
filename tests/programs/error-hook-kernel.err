@@ -1,0 +1,2 @@
+error-hook-kernel.def, line 4: a hook that does more than set facts runs while compiling: its file needs `use kernel`
+    hook define WORD

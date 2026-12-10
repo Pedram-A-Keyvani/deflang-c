@@ -1,4 +1,5 @@
 use lib/languages
+use lib/flags
 use lib/forms
 use lib/console
 use lib/tables
@@ -9,7 +10,7 @@ use lib/kernel as self
 def alongside (A0 as written)
     A0["level"] is self["last word"]["level"]
 
-def A0 minus A1
+def[level 4] A0 minus A1
     A0 - A1
 
 // on the level of minus, so a line is read from the left; without alongside this says 5

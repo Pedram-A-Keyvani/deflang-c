@@ -1,0 +1,8 @@
+use lib/languages
+
+language describe
+    hook define WORD
+        WORD["level"] is 2 + 1
+
+describe A0 twice
+    A0

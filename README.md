@@ -171,8 +171,22 @@ every function of the kernel. The C of a library's hooks is compiled once, with 
 `~/.cache/deflang` (or `DEFLANG_CACHE`), named by a hash of the C and of `deflang.h`; a library
 whose hooks have not changed costs a `dlopen`, a few milliseconds.
 
-Hooks are C. A hook in def-lang, and a modifier in front of a name (`shared visits is 0`), are not
-here yet.
+A `hook define` can be def-lang instead: `hook define WORD`, with WORD the table of the word being
+made (`level`, `naming`, `blocks`, `leftward`, `does`, `reads`, `literal`) and A0, A1, ... what
+`words` took. Lines that only set a fact, like `WORD["level"] is A0`, the kernel does itself, so a
+library's own entries can be written so; anything else runs while compiling, in a file that uses
+the kernel, and may read `self`:
+
+```
+language describe alongside       // a def on the level of the word before
+    hook define WORD
+        WORD["does"] is "def"
+        WORD["reads"] is "words"
+        WORD["leftward"] is true
+        WORD["level"] is self["last word"]["level"]
+```
+
+`hook body` and `hook line` are C, and so is a modifier in front of a name (`shared visits is 0`).
 
 ### Questions answered while compiling
 

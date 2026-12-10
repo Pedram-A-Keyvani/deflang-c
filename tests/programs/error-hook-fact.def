@@ -1,0 +1,8 @@
+use lib/languages
+
+language describe
+    hook define WORD
+        WORD["colour"] is "red"
+
+describe A0 twice
+    A0

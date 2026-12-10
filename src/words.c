@@ -9,8 +9,9 @@
 #include <string.h>
 #include <unistd.h>
 
-/* One hook: C that is compiled when first needed, together with the others not yet compiled. */
-typedef struct { Line *code; int id; HookFunction function; } Slot;
+/* One hook: C that is compiled when first needed, together with the others not yet compiled; or
+ * def-lang, with `name` the table of the word being made (`hook define WORD`). */
+typedef struct { Line *code; int id; HookFunction function; const char *name; } Slot;
 typedef struct {
     const char *kind, *name; /* `language`, `modifier`, `statement` or `flag`; one or more words */
     Tokens words;            /* how a statement or flag is written: its name, or its `words` */
@@ -140,26 +141,31 @@ static void build_pending(Loading *loading) {
     }
     loading->pending = (List){0};
 }
+static void run_def_hook(Loading *loading, Slot *slot, Hook *hook);
 static void run(Loading *loading, Slot *slot, Hook *hook) {
     if (!slot) return;
+    if (slot->name) { run_def_hook(loading, slot, hook); return; }
     if (!slot->function) build_pending(loading);
     slot->function(hook);
 }
 
 /* ---- the entries a library declares */
-/* `hook MOMENT`, alone on its line, with its C below */
-static bool is_hook(Line *line, const char *moment) {
-    const char *rest, *name = form("hook %s", moment);
-    if (!strcmp(line->text, name)) return true;
-    if (starts(line->text, name, &rest)) fail(line, "a hook line is just `hook define`, `hook body` or `hook line`, with its C below");
-    return false;
+/* `hook MOMENT`, alone on its line, with its C below; or `hook define NAME`, with def-lang below */
+static bool is_hook(Line *line, const char *moment, const char **name) {
+    const char *rest, *hook = form("hook %s", moment);
+    *name = NULL;
+    if (!strcmp(line->text, hook)) return true;
+    if (!starts(line->text, hook, &rest)) return false;
+    Tokens said = tokens_of(line, rest);
+    if (!strcmp(moment, "define") && said.length == 1 && is_argument(said.at[0]) && !is_slot(rest, NULL)) { *name = rest; return true; }
+    fail(line, "a hook line is `hook define`, `hook body` or `hook line` with its C below, or `hook define NAME` with def-lang below");
 }
-static Slot *slot_of(Loading *loading, Line *line) {
+static Slot *slot_of(Loading *loading, Line *line, const char *name) {
     Slot *slot = take(sizeof *slot);
-    slot->code = line;
+    slot->code = line, slot->name = name;
     slot->id = loading->slots++;
-    if (!line->below.length) fail(line, "a hook needs its C below it");
-    push(&loading->pending, slot);
+    if (!line->below.length) fail(line, name ? "a hook needs its def-lang below it" : "a hook needs its C below it");
+    if (!name) push(&loading->pending, slot);
     return slot;
 }
 static void declare(Loading *loading, Line *line, const char *kind, const char *name) {
@@ -170,20 +176,20 @@ static void declare(Loading *loading, Line *line, const char *kind, const char *
     entry->words = tokens_of(&named, name);
     for (size_t i = 0; i < line->below.length; i++) {
         Line *field = line->below.at[i];
-        const char *rest;
+        const char *rest, *name;
         bool word = !strcmp(kind, "statement") || !strcmp(kind, "flag");
         if (starts(field->text, "words", &rest)) {
             if (!word) fail(field, "only a statement or a flag is written with `words`");
             entry->words = tokens_of(field, rest);
-        } else if (is_hook(field, "define")) {
+        } else if (is_hook(field, "define", &name)) {
             if (word && !strcmp(kind, "statement")) fail(field, "a statement has `hook line`");
-            entry->define = slot_of(loading, field);
-        } else if (is_hook(field, "body")) {
+            entry->define = slot_of(loading, field, name);
+        } else if (is_hook(field, "body", &name)) {
             if (strcmp(kind, "language")) fail(field, "only a language reads a body");
-            entry->body = slot_of(loading, field);
-        } else if (is_hook(field, "line")) {
+            entry->body = slot_of(loading, field, name);
+        } else if (is_hook(field, "line", &name)) {
             if (strcmp(kind, "statement")) fail(field, "only a statement has `hook line`");
-            entry->line = slot_of(loading, field);
+            entry->line = slot_of(loading, field, name);
         } else fail(field, "an entry has `words` and hooks: `hook define`, `hook body` or `hook line`");
     }
     if (!strcmp(kind, "statement") && !entry->line) fail(line, "a statement needs `hook line`");
@@ -497,11 +503,16 @@ static const char *phrase_of(const Word *word, const Tokens *pattern) {
     for (int t = 0, n; t < pattern->length; t++) add(&said, "%s%s", t ? " " : "", pattern->at[t].kind == WORD && is_slot(pattern->at[t].text, &n) ? word->names[n] : pattern->at[t].text);
     return said.at;
 }
-static void facts(Text *out, int depth, const Source *source, const Word *original) {
+/* what a word does, and how its body is read, as a hook in def-lang names them */
+static const char *const DOES[] = {"def", "c", "set", "choose", "each", "repeat", "while"}, *const READS[] = {"nothing", "words", "versions"};
+static void facts(Text *out, int depth, const Source *source, const Word *original, bool made) {
     const char *clash;
     Word as = as_seen(source, original, &clash), *word = &as;
     add(out, "%d\tlevel\t%s\t%.10g\n%d\tnaming\tb\t%d\n%d\tleftward\tb\t%d\n%d\tblocks\tb\t%d\n%d\tlanguage\ts\t%s\n",
         depth, word->level % 1000 ? "f" : "i", word->level / 1000.0, depth, word->naming, depth, word->leftward, depth, word->blocks, depth, word->language);
+    if (!made) return; /* the word being made: what a hook may set */
+    add(out, "%d\tdoes\ts\t%s\n%d\treads\ts\t%s\n%d\tliteral\tl\t\n", depth, DOES[word->does], depth, READS[word->reads], depth);
+    for (size_t i = 0; i < word->literal.length; i++) add(out, "%d\t\ts\t%s\n", depth + 1, escaped(word->literal.at[i]));
 }
 static const char *const SECTIONS[][2] = {{"languages", "language"}, {"modifiers", "modifier"}, {"statements", "statement"}, {"flags", "flag"}};
 static const char *state_of(Loading *loading, const Source *source, const Word *definition) {
@@ -511,7 +522,7 @@ static const char *state_of(Loading *loading, const Source *source, const Word *
         Word *word = loading->program->words.at[i];
         for (size_t k = 0; k < word->patterns.length; k++) {
             add(&out, "1\t%s\tt\t\n", escaped(phrase_of(word, word->patterns.at[k])));
-            facts(&out, 2, source, word);
+            facts(&out, 2, source, word, false);
         }
     }
     for (size_t s = 0; s < 4; s++) {
@@ -521,8 +532,8 @@ static const char *state_of(Loading *loading, const Source *source, const Word *
             if (!strcmp(entry->kind, SECTIONS[s][1])) add(&out, "1\t%s\ts\t%s\n", entry->name, entry->name);
         }
     }
-    if (loading->last) { add(&out, "0\tlast word\tt\t\n"); facts(&out, 1, source, loading->last); }
-    if (definition) { add(&out, "0\tdefinition\tt\t\n"); facts(&out, 1, source, definition); }
+    if (loading->last) { add(&out, "0\tlast word\tt\t\n"); facts(&out, 1, source, loading->last, false); }
+    if (definition) { add(&out, "0\tdefinition\tt\t\n"); facts(&out, 1, source, definition, true); }
     return out.at;
 }
 /* a level written as a number, in thousandths */
@@ -530,11 +541,23 @@ static int level_of(const char *value) {
     double said = atof(value) * 1000;
     return said >= LAST_LEVEL ? LAST_LEVEL : said <= 0 ? 0 : (int)(said + 0.5);
 }
-static void set_fact(Word *word, const char *field, const char *value) {
+static int index_of(const char *const *names, int count, const char *value) {
+    for (int i = 0; i < count; i++)
+        if (!strcmp(names[i], value)) return i;
+    return -1;
+}
+/* sets a fact of the word being made; false when there is no such fact or it cannot be so */
+static bool set_fact(Word *word, const char *field, const char *value) {
+    int n;
     if (!strcmp(field, "level")) word->level = level_of(value);
     else if (!strcmp(field, "naming")) word->naming = *value == '1';
     else if (!strcmp(field, "leftward")) word->leftward = *value == '1';
     else if (!strcmp(field, "blocks")) word->blocks = *value == '1';
+    else if (!strcmp(field, "does") && (n = index_of(DOES, 7, value)) >= 0) word->does = (Does)n;
+    else if (!strcmp(field, "reads") && (n = index_of(READS, 3, value)) >= 0) word->reads = (BodyKind)n;
+    else if (!strcmp(field, "literal")) word->literal = (List){0}; /* its items follow */
+    else return false;
+    return true;
 }
 /* the line's file changed a fact of a word: kept with the file, for its lines and its users' */
 static void change(Program *program, Source *source, Word *word, const char *field, const char *value) {
@@ -570,7 +593,7 @@ static void take_back(Loading *loading, const Line *where, const char *given, Wo
     Program *program = loading->program;
     Text data = {0};
     add(&data, "%s", "");
-    const char *section = "", *name = "";
+    const char *section = "", *name = "", *field = "";
     for (const char *at = program->told; *at;) {
         const char *end = strchr(at, '\n');
         if (!end) break;
@@ -587,7 +610,8 @@ static void take_back(Loading *loading, const Line *where, const char *given, Wo
         for (int s = 0; s < 4; s++)
             if (!strcmp(section, SECTIONS[s][0])) entries = s;
         if (!kernels && entries < 0) { add(&data, "%s\n", whole); continue; }
-        if (!strcmp(section, "definition") && depth == 1 && definition) set_fact(definition, key, value);
+        if (!strcmp(section, "definition") && depth == 1 && definition) set_fact(definition, field = key, value);
+        if (!strcmp(section, "definition") && depth == 2 && definition && !strcmp(field, "literal")) push(&definition->literal, copy(value, strlen(value)));
         if (!strcmp(section, "words") && depth == 1) name = key;
         if (!strcmp(section, "words") && depth == 2) {
             bool found = false;
@@ -621,6 +645,55 @@ static void run_self(Loading *loading, const Line *where, List lines, Word *defi
     const char *said = compile_time(loading->program, where, lines, form("%s%s", state_of(loading, where->source, definition), given));
     fputs(said, stderr); /* what the lines said, while compiling */
     take_back(loading, where, given, definition);
+}
+
+/* `WORD["FACT"] is VALUE`, or `add VALUE to WORD["FACT"]`, with VALUE a number, a text, true or
+ * false: the fact and the value, as records have them; NULL when the line is something else */
+static const char *fact_said(const Line *line, const char *name, const char **fact, bool *adding) {
+    Tokens t = tokens_of(line, line->text);
+    int at = t.length == 6 && !strcmp(t.at[4].text, "is") ? 0 : t.length == 7 && !strcmp(t.at[0].text, "add") && !strcmp(t.at[2].text, "to") ? 3 : -1;
+    if (at < 0 || line->below.length || strcmp(t.at[at].text, name) || strcmp(t.at[at + 1].text, "[") || t.at[at + 2].kind != STRING || strcmp(t.at[at + 3].text, "]")) return NULL;
+    Token value = t.at[at ? 1 : 5];
+    *fact = t.at[at + 2].text, *adding = at != 0;
+    if (value.kind == WORD && (!strcmp(value.text, "true") || !strcmp(value.text, "false"))) return value.text[0] == 't' ? "1" : "0";
+    return value.kind == NUMBER || value.kind == STRING || !strcmp(*fact, "level") ? value.text : NULL;
+}
+/* A hook in def-lang: NAME is the table of the word being made, A0, A1, ... what `words` took.
+ * Lines that only set facts the kernel does itself, so the words a library is written with can
+ * be declared so; anything else runs while compiling, in a file that uses the kernel. */
+static void run_def_hook(Loading *loading, Slot *slot, Hook *hook) {
+    List lines = {0};
+    bool plain = true;
+    for (size_t i = 0; i < slot->code->below.length; i++) {
+        Line *line = slot->code->below.at[i];
+        for (int n = 0; n < 8; n++)
+            if (hook->args[n]) line = with_value(line, 0, form("A%d", n), hook->args[n]);
+        const char *fact;
+        bool adding;
+        plain = plain && fact_said(line, slot->name, &fact, &adding);
+        push(&lines, line);
+    }
+    if (plain) {
+        for (size_t i = 0; i < lines.length; i++) {
+            const char *fact;
+            bool adding;
+            const char *value = fact_said(lines.at[i], slot->name, &fact, &adding);
+            char *end;
+            double level = strtod(value, &end);
+            if (!strcmp(fact, "level") && (end == value || *end || !(level >= 0 && level < 1000000))) fail(hook->line, "a level is a number, like `[level 2]`");
+            if (!strcmp(fact, "literal")) { /* words in capitals that are part of the phrase */
+                if (!adding) hook->word->literal = (List){0};
+                char *words = copy(value, strlen(value)), *rest;
+                for (char *one = strtok_r(words, " ", &rest); one; one = strtok_r(NULL, " ", &rest)) push(&hook->word->literal, one);
+            } else if (adding || !set_fact(hook->word, fact, value)) fail(lines.at[i], "a word has no fact `%s` that can be set to `%s`", fact, value);
+        }
+        return;
+    }
+    const char *kernel = slot->code->source->kernel;
+    if (!kernel) fail(slot->code, "a hook that does more than set facts runs while compiling: its file needs `use kernel`");
+    List body = {0};
+    for (size_t i = 0; i < lines.length; i++) push(&body, with_value(lines.at[i], 0, slot->name, form("%s[\"definition\"]", kernel)));
+    run_self(loading, hook->line, body, hook->word);
 }
 
 static Source *load_file(Loading *loading, const char *path, bool is_program) {
