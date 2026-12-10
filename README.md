@@ -96,7 +96,7 @@ up to: this follows Go's modules.
 ```
 // my-app/package.txt
 start my-app.def
-needs github.com/Pedram-A-Keyvani/deflang-lib v0.1.0 as lib
+needs github.com/Pedram-A-Keyvani/deflang-lib v0.3.0 as lib
 needs github.com/someone/shapes v1.2.0 as shapes
 ```
 
