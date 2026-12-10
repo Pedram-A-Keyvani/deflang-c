@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { DL_UNSET, DL_NOTHING, DL_BOOL, DL_INT, DL_FLOAT, DL_TEXT, DL_LIST, DL_TABLE, DL_RANGE, DL_MIXED };
+enum { DL_UNSET, DL_NOTHING, DL_BOOL, DL_INT, DL_FLOAT, DL_TEXT, DL_LIST, DL_TABLE, DL_RANGE, DL_MIXED, DL_PIECE };
 
 /* A value is two machine words, so it travels in registers. Whatever it points to
  * begins with the count of those who hold it. */
@@ -21,8 +21,11 @@ typedef struct { uint64_t tag; union { int64_t i; double f; size_t *count; dl_te
 struct dl_text_object { size_t count, length; const char *at; dl_text owner; uint64_t hash; char data[]; }; /* a part points into its owner */
 typedef __typeof__(((dl_value *)0)->as) dl_payload;
 /* While every item is of one kind, `kind` is that tag and only the payloads are kept;
- * otherwise `kind` is DL_MIXED and whole values are. */
-struct dl_list_object { size_t count, length, room; uint64_t kind; union { dl_payload *same; dl_value *mixed; void *any; } items; };
+ * otherwise `kind` is DL_MIXED and whole values are. A list of texts that are pieces of one
+ * text, as `split by` makes, has `kind` DL_PIECE: it keeps that text in `whole` and each item
+ * as where it starts in it and how long it is, `from << 32 | length`, with no object for
+ * each piece. Something that borrows an item turns it into a list of texts first. */
+struct dl_list_object { size_t count, length, room; uint64_t kind; union { dl_payload *same; dl_value *mixed; void *any; } items; dl_text whole; };
 struct dl_table_object { size_t count, length, room, slot_count; dl_text *keys; dl_value *values; uint32_t *slots; size_t last; /* the place of the name found last */ };
 struct dl_span_object { size_t count; int64_t first, last; };
 typedef struct { const char *file; int line; const char *text; int library; } dl_site; /* where an error happened; a library's own line says so */
@@ -66,12 +69,25 @@ dl_text dl_shown(dl_value v);                         /* as `say` prints it; a n
 /* ---- lists */
 dl_list dl_list_new(void);
 void dl_list_make_room(dl_list l, uint64_t tag); /* for one more item of that tag */
+void dl_list_unpiece(dl_list l);                 /* each piece becomes a text of its own */
 static inline void dl_list_add(dl_list l, dl_value item) { /* takes the item over */
     if (__builtin_expect(l->length == l->room || (l->kind != item.tag && l->kind != DL_MIXED), 0)) dl_list_make_room(l, item.tag);
     if (l->kind == DL_MIXED) l->items.mixed[l->length++] = item; else l->items.same[l->length++] = item.as;
 }
+/* adds the piece of OF from FROM, LENGTH bytes long: as a place in the text, while every item is */
+void dl_list_add_piece(dl_list l, dl_text of, size_t from, size_t length);
 static inline dl_value dl_list_at(dl_list l, size_t n) { /* borrowed; n is below the length */
+    if (__builtin_expect(l->kind == DL_PIECE, 0)) dl_list_unpiece(l); /* something borrowed must exist */
     return l->kind == DL_MIXED ? l->items.mixed[n] : (dl_value){l->kind, l->items.same[n]};
+}
+/* the item, the caller's own: a piece is made only now */
+static inline dl_value dl_list_get(dl_list l, size_t n) {
+    if (l->kind == DL_MIXED) return dl_keep(l->items.mixed[n]);
+    if (__builtin_expect(l->kind == DL_PIECE, 0)) {
+        uint64_t p = (uint64_t)l->items.same[n].i;
+        return dl_of_text(dl_text_part(l->whole, p >> 32, p & 0xFFFFFFFFu));
+    }
+    return dl_keep((dl_value){l->kind, l->items.same[n]});
 }
 void dl_replace(dl_value list, size_t n, dl_value item); /* where `list` is a list */
 
@@ -101,7 +117,7 @@ bool dl_next_other(dl_value items, size_t *at, size_t *size, dl_value *item, con
 static inline bool dl_next(dl_value items, size_t *at, size_t *size, dl_value *item, const dl_site *where) {
     if (items.tag == DL_LIST) { /* it may grow meanwhile */
         if (*at >= items.as.list->length) return false;
-        *item = dl_keep(dl_list_at(items.as.list, (*at)++));
+        *item = dl_list_get(items.as.list, (*at)++);
         return true;
     }
     if (items.tag == DL_RANGE) {

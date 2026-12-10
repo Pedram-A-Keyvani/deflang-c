@@ -123,7 +123,33 @@ static void dl_buffer_free(void *p, size_t bytes) {
 static void *dl_buffer_grow(void *old, size_t was, size_t now) { return dl_allocate(old, now, 1); }
 static void dl_buffer_free(void *p, size_t bytes) { free(p); }
 #endif
+void dl_list_unpiece(dl_list l) {
+    dl_text whole = l->whole;
+    if (l->kind != DL_PIECE) return;
+    l->whole = NULL, l->kind = DL_TEXT;
+    for (size_t i = 0; i < l->length; i++) {
+        uint64_t p = (uint64_t)l->items.same[i].i;
+        l->items.same[i].text = dl_text_part(whole, p >> 32, p & 0xFFFFFFFFu);
+    }
+    dl_drop(dl_of_text(whole));
+}
+void dl_list_add_piece(dl_list l, dl_text of, size_t from, size_t length) {
+    dl_text whole = of->owner ? of->owner : of;
+    size_t at = (size_t)(of->at - whole->at) + from;
+    if (!l->length && l->kind == DL_UNSET && whole->length <= 0xFFFFFFFFu) {
+        l->whole = whole, l->kind = DL_PIECE;
+        whole->count++;
+    }
+    if (l->kind != DL_PIECE || l->whole != whole) { dl_list_add(l, dl_of_text(dl_text_part(of, from, length))); return; }
+    if (l->length == l->room) {
+        size_t was = l->room * sizeof(dl_payload);
+        l->room = l->room ? l->room * 2 : 8;
+        l->items.any = dl_buffer_grow(l->items.any, was, l->room * sizeof(dl_payload));
+    }
+    l->items.same[l->length++].i = (int64_t)((uint64_t)at << 32 | length);
+}
 void dl_list_make_room(dl_list l, uint64_t tag) {
+    dl_list_unpiece(l);
     if (l->kind == DL_UNSET) l->kind = tag;
     if (l->kind != tag && l->kind != DL_MIXED) { /* from now on, whole values */
         size_t room = l->room ? l->room : 8;
@@ -226,7 +252,11 @@ void dl_free(dl_value v) {
         }
     } else if (v.tag == DL_RANGE) free(v.as.range);
     else if (v.tag == DL_LIST) {
-        for (size_t i = 0; i < v.as.list->length; i++) dl_drop(dl_list_at(v.as.list, i));
+        dl_list l = v.as.list;
+        if (l->kind == DL_PIECE) dl_drop(dl_of_text(l->whole));
+        else if (l->kind == DL_MIXED) for (size_t i = 0; i < l->length; i++) dl_drop(l->items.mixed[i]);
+        else if (l->kind >= DL_TEXT) for (size_t i = 0; i < l->length; i++) dl_drop((dl_value){l->kind, l->items.same[i]});
+        /* numbers, truths and nothing hold nothing to let go of */
         dl_buffer_free(v.as.list->items.any, v.as.list->room * (v.as.list->kind == DL_MIXED ? sizeof(dl_value) : sizeof(dl_payload)));
         free(v.as.list);
     } else {
@@ -247,6 +277,14 @@ dl_value dl_copied(dl_value v) {
         uint64_t kind = v.as.list->kind;
         if (v.as.list->count == 1 && kind != DL_LIST && kind != DL_TABLE && kind != DL_RANGE && kind != DL_MIXED) return v; /* nobody else holds it, or anything in it */
         dl_list list = dl_list_new();
+        if (kind == DL_PIECE) { /* the same places in the same text */
+            for (size_t i = 0; i < v.as.list->length; i++) {
+                uint64_t p = (uint64_t)v.as.list->items.same[i].i;
+                dl_list_add_piece(list, v.as.list->whole, p >> 32, p & 0xFFFFFFFFu);
+            }
+            dl_drop(v);
+            return dl_of_list(list);
+        }
         for (size_t i = 0; i < v.as.list->length; i++) dl_list_add(list, dl_kept(dl_keep(dl_list_at(v.as.list, i))));
         dl_drop(v);
         return dl_of_list(list);
