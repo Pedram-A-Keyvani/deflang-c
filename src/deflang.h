@@ -167,6 +167,8 @@ Body *read_all(Program *program); /* reads every body; gives the program's own *
 void show_reading(Program *program);
 bool is_template(const Word *word); /* takes words as written and speaks of self: read for each use */
 Kinds kinds_of(const Instance *instance, const Node *node);
+bool reaches_def(const List *statements); /* whether the lines, or those below them, call a def-lang word */
+bool thin(Program *program, Word *word);  /* a def-lang word that calls no other: one function for any kinds */
 /* a question about kinds: yes, no, only the app knows, nothing reaches it yet, or not such a question */
 typedef enum { NO, YES, AT_RUN, NOT_YET, NOT_ASKED } Answer;
 Answer answered(const Instance *instance, const Node *node);

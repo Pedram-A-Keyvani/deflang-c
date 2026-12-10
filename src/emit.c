@@ -174,11 +174,7 @@ static bool calls_def(const Node *node) {
 }
 static bool through(Writer *w, const Instance *instance) {
     if (!in_library(w, instance->word->line->file)) return false;
-    for (size_t i = 0; i < instance->body->lines.length; i++) {
-        const Statement *s = instance->body->lines.at[i];
-        if (s->block.length || calls_def(s->node)) return false;
-    }
-    return true;
+    return !reaches_def(&instance->body->lines);
 }
 
 /* a def-lang word: straight to the function for the kinds, or a choice by the tags */
@@ -186,18 +182,21 @@ static Value call(Writer *w, Node *node, Value *values, Kinds result) {
     Word *word = node->word;
     Kinds given[8];
     for (int n = 0; n < word->takes; n++) given[n] = values[n].kinds;
-    int all = combinations(given, word->takes);
+    int all = thin(w->program, word) ? 1 : combinations(given, word->takes);
+    bool one_for_all = all == 1 && combinations(given, word->takes) > 1;
     const char *where = site(w);
     Value out = fresh(w, result, empty(result));
     Kinds any[8];
     for (int n = 0; n < word->takes; n++) any[n] = all <= MOST ? 0 : ANY;
-    if (all <= MOST) combination(given, word->takes, 0, any);
+    if (one_for_all) memcpy(any, given, sizeof any);
+    else if (all <= MOST) combination(given, word->takes, 0, any);
     bool handed = through(w, instance_for(w->types, word, any));
     if (!handed && in_library(w, word->line->file) && !in_library(w, w->line->file)) add(&w->out, "dl_user = %s;\n", where);
     if (!handed) add(&w->out, "dl_enter(%s);\n", where);
     for (int c = 0; c < (all <= MOST ? all : 1); c++) {
         Kinds one[8];
-        if (all <= MOST) combination(given, word->takes, c, one);
+        if (one_for_all) memcpy(one, given, sizeof one);
+        else if (all <= MOST) combination(given, word->takes, c, one);
         else for (int n = 0; n < word->takes; n++) one[n] = ANY;
         Instance *to = instance_for(w->types, word, one);
         Text test = {0}, passed = {0};
@@ -392,7 +391,8 @@ static void undeclare(Writer *w) {
 static const char *signature(Writer *w, Instance *instance) {
     Text out = {0};
     bool handed = through(w, instance);
-    add(&out, "static %s f%d(%s", held(instance->result), instance->number, handed ? "const dl_site *where" : "");
+    /* a word that calls no def-lang word is small and cannot recurse: the caller takes it in */
+    add(&out, "static %s%s f%d(%s", thin(w->program, instance->word) ? "inline " : "", held(instance->result), instance->number, handed ? "const dl_site *where" : "");
     for (int n = 0; n < instance->word->takes; n++) add(&out, "%s%s v%d", n || handed ? ", " : "", held(instance->given[n]), n);
     add(&out, "%s)", instance->word->takes || handed ? "" : "void");
     return out.at;

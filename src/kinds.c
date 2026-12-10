@@ -65,6 +65,29 @@ static Kinds given_back(const Word *word, const Kinds *given) {
     return result;
 }
 
+static bool node_reaches_def(const Node *node) {
+    if (!node) return false;
+    if (node->what == CALL && node->word->does == DEF) return true;
+    for (int i = 0; i < node->length; i++)
+        if (node_reaches_def(node->at[i])) return true;
+    return reaches_def(&node->block);
+}
+bool reaches_def(const List *statements) {
+    for (size_t i = 0; i < statements->length; i++) {
+        const Statement *s = statements->at[i];
+        if (node_reaches_def(s->node) || reaches_def(&s->block)) return true;
+    }
+    return false;
+}
+/* Such a word cannot call itself, and its C words pick a version as they run, as a C word that
+ * takes any value does: one function for all the kinds it is given costs no more than one for
+ * each, and saves the caller a choice by the tags. */
+bool thin(Program *program, Word *word) {
+    if (word->does != DEF) return false;
+    if (!word->body) read_one(program, word, word->body = take(sizeof(Body)));
+    return !reaches_def(&word->body->lines);
+}
+
 int combinations(const Kinds *given, int count) {
     int total = 1;
     for (int n = 0; n < count && total <= MOST; n++) total *= __builtin_popcount(given[n]);
@@ -177,6 +200,7 @@ static Kinds expression(Types *types, Instance *instance, Node *node, bool range
         }
         if (!reached) break;
         if (word->does == CCODE) kinds = given_back(word, given);
+        else if (thin(types->program, word)) kinds = instance_for(types, word, given)->result;
         else if (combinations(given, word->takes) <= MOST)
             for (int c = 0, all = combinations(given, word->takes); c < all; c++) {
                 Kinds one[8];

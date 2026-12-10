@@ -1,0 +1,18 @@
+// A def-lang word that calls no other is one function for any kinds it is given.
+use lib/languages
+use lib/flags
+use lib/forms
+use lib/console
+use lib/joined
+use lib/comparison
+use lib/math
+use lib/kinds
+
+def[level 2] THING described
+    shown is "a number: " THING
+    THING is a text ?
+        shown is "a text: " THING
+    shown
+
+for each item in [1, "two", 3.5, [4]] : say (item described)
+for each item in [2, "5", 7] : say item is between 1 and 6
