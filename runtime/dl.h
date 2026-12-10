@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { DL_UNSET, DL_NOTHING, DL_BOOL, DL_INT, DL_FLOAT, DL_TEXT, DL_LIST, DL_TABLE, DL_RANGE, DL_MIXED, DL_PIECE };
+enum { DL_UNSET, DL_NOTHING, DL_BOOL, DL_INT, DL_FLOAT, DL_TEXT, DL_LIST, DL_TABLE, DL_RANGE, DL_MIXED, DL_PIECE }; /* the last two only for a list's items */
 
 /* A value is two machine words, so it travels in registers. Whatever it points to
  * begins with the count of those who hold it. */
@@ -82,8 +82,8 @@ static inline dl_value dl_list_at(dl_list l, size_t n) { /* borrowed; n is below
 }
 /* the item, the caller's own: a piece is made only now */
 static inline dl_value dl_list_get(dl_list l, size_t n) {
-    if (l->kind == DL_MIXED) return dl_keep(l->items.mixed[n]);
-    if (__builtin_expect(l->kind == DL_PIECE, 0)) {
+    if (__builtin_expect(l->kind >= DL_MIXED, 0)) { /* DL_MIXED or DL_PIECE, the last two */
+        if (l->kind == DL_MIXED) return dl_keep(l->items.mixed[n]);
         uint64_t p = (uint64_t)l->items.same[n].i;
         return dl_of_text(dl_text_part(l->whole, p >> 32, p & 0xFFFFFFFFu));
     }

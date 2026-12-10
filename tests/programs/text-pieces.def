@@ -1,0 +1,40 @@
+// Lists of pieces of one text (split by, letters of) behave as lists of texts: indexed,
+// joined, searched, printed, copied and changed, gone through, compared and freed.
+use lib/languages
+use lib/forms
+use lib/console
+use lib/math
+use lib/text
+use lib/lists
+use lib/joined
+use lib/comparison
+use lib/tables
+
+parts is "a, bb , c,,dd" split by ","
+say parts
+say count of parts
+say parts # 2
+say parts joined with "+"
+say parts contains "bb"
+say first of parts
+say last of parts
+other is parts
+add "ee" to other
+say other
+say parts
+remove "c" from other
+say other
+for each p in parts : say p "|"
+say parts = ("a,bb,c,,dd" split by ",")
+letters is letters of "héllo"
+say letters
+say letters # 2
+more is letters
+add 5 to more
+say more
+t is a new table
+put parts in t at "x"
+say t at "x"
+w is "one two  three" split by " "
+say w
+say ((("x" split by ",") # 1) split by "x")
