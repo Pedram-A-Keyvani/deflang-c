@@ -276,14 +276,20 @@ bool dl_next_other(dl_value items, size_t *at, size_t *size, dl_value *item, con
 }
 
 /* ---- printing */
-static void write_number(FILE *out, double f) { /* the shortest digits that read back the same */
-    if (isfinite(f) && f == trunc(f) && fabs(f) < 1e16) { fprintf(out, "%.0f", f == 0 ? 0.0 : f); return; }
-    char s[40];
+#define NUMBER_ROOM 40
+/* writes the shortest digits that read back the same into s; gives their length */
+static size_t number_text(char s[NUMBER_ROOM], double f) {
+    if (isfinite(f) && f == trunc(f) && fabs(f) < 1e16) return (size_t)snprintf(s, NUMBER_ROOM, "%.0f", f == 0 ? 0.0 : f);
+    int length = 0;
     for (int digits = 1; digits <= 17; digits++) {
-        snprintf(s, sizeof s, "%.*g", digits, f);
+        length = snprintf(s, NUMBER_ROOM, "%.*g", digits, f);
         if (strtod(s, NULL) == f) break;
     }
-    fputs(s, out);
+    return (size_t)length;
+}
+static void write_number(FILE *out, double f) {
+    char s[NUMBER_ROOM];
+    fwrite(s, 1, number_text(s, f), out);
 }
 static void write_value(FILE *out, dl_value v, bool inside) {
     switch (v.tag) {
@@ -315,6 +321,11 @@ static void write_value(FILE *out, dl_value v, bool inside) {
 }
 dl_text dl_shown(dl_value v) {
     if (v.tag == DL_TEXT) { dl_keep(v); return v.as.text; }
+    /* a number needs no stream */
+    if (v.tag == DL_INT || v.tag == DL_FLOAT) {
+        char s[NUMBER_ROOM];
+        return dl_text_new(s, v.tag == DL_INT ? (size_t)snprintf(s, sizeof s, "%lld", (long long)v.as.i) : number_text(s, v.as.f));
+    }
     char *data = NULL;
     size_t length = 0;
     FILE *out = open_memstream(&data, &length);
