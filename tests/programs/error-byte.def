@@ -1,0 +1,6 @@
+use lib/languages
+use lib/forms
+use lib/console
+use lib/text
+
+say byte 3 of "ab"
