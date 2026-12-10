@@ -173,6 +173,15 @@ static Kinds expression(Types *types, Instance *instance, Node *node, bool range
         if (answer != YES && answer != NOT_YET) kinds |= expression(types, instance, node->at[2], false);
         break;
     }
+    case RULE_LINE: { /* ACTION when QUESTION: the action's value is what the word gives */
+        kinds = NOTHING;
+        expression(types, instance, node->at[1], false);
+        Answer answer = answered(instance, node->at[1]);
+        if (answer == NO || answer == NOT_YET) break;
+        Kinds action = expression(types, instance, node->at[0], false);
+        if (action && instance != types->instances.at[0]) more(types, &instance->result, listed(action));
+        break;
+    }
     case LOOP: {
         Kinds items = expression(types, instance, node->at[1], true), item = 0;
         if (items & RANGE) item |= INT;

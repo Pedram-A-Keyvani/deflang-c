@@ -7,7 +7,8 @@
 #include <errno.h>
 #include <stdint.h>
 
-typedef struct { Program *program; Types *types; Instance *instance; Text out, fixed, setup; Line *line; int next, site, texts; bool through; bool calls; /* the line being written calls a def-lang word */ } Writer;
+typedef struct { Program *program; Types *types; Instance *instance; Text out, fixed, setup; Line *line; int next, site, texts; bool through; bool calls; /* the line being written calls a def-lang word */
+                 List open; /* the lists that the loops being written hold */ bool ends; /* a rule ends the word */ } Writer;
 typedef struct { const char *name; bool owned; Kinds kinds; } Value;
 
 static bool plain(Kinds kinds) { return kinds == INT || kinds == FLOAT || kinds == BOOL; }
@@ -126,8 +127,10 @@ static void loop(Writer *w, Node *node) {
         set(w, item, (Value){form("item%d", n), true, ANY});
     }
     Node *after = node->length > 2 ? node->at[2] : NULL; /* what follows the colon */
+    push(&w->open, (void *)items);
     if (after) release(w, emit(w, after, false));
     else block(w, &node->block, 0);
+    w->open.length--;
     /* the name is each item of a list: setting it replaces the item */
     if (found.kinds != RANGE && (node_sets(after, item) || sets(&node->block, item)))
         add(&w->out, "dl_replace(%s, at%d - 1, %s);\n", items, n, box(form("v%d", item), variable_kinds(w, item)));
@@ -357,6 +360,28 @@ static Value emit(Writer *w, Node *node, bool ranges) {
         }
         return result;
     }
+    case RULE_LINE: { /* ACTION when QUESTION: the action's value is what the word gives, and it ends */
+        if (w->instance == w->types->instances.at[0]) fail(w->line, "a rule ends a word: write it in one");
+        Answer answer = answered(w->instance, node->at[1]);
+        if (answer == NO || answer == NOT_YET) return (Value){"dl_nothing()", false, NOTHING};
+        if (answer != YES) {
+            Value test = emit(w, node->at[1], false);
+            int n = w->next++;
+            add(&w->out, "bool rule%d = %s;\n", n, truth(test));
+            release(w, test);
+            add(&w->out, "if (rule%d) {\n", n);
+        }
+        Value action = emit(w, node->at[0], false);
+        Kinds result = w->instance->result;
+        if (!action.kinds) ;
+        else if (plain(result)) add(&w->out, "result = %s;\n", as(action, result));
+        else add(&w->out, "dl_drop(result);\nresult = %s;\n", owned(w, action, ANY));
+        for (size_t i = w->open.length; i-- > 0;) add(&w->out, "dl_drop(%s);\n", (const char *)w->open.at[i]);
+        add(&w->out, "goto end;\n");
+        if (answer != YES) add(&w->out, "}\n");
+        w->ends = true;
+        return (Value){"dl_nothing()", false, NOTHING};
+    }
     case LOOP:
         loop(w, node);
         return (Value){"dl_nothing()", false, NOTHING};
@@ -455,11 +480,12 @@ static void define(Writer *w, Instance *instance) {
             Statement *s = instance->body->lines.at[i];
             if (node_sets(s->node, n) || sets(&s->block, n)) fail(s->line, "a word cannot set what it was given: %s", instance->word->names[n]);
         }
-    w->instance = instance, w->next = 0, w->through = through(w, instance);
+    w->instance = instance, w->next = 0, w->through = through(w, instance), w->ends = false;
     Kinds result = instance->result ? instance->result : NOTHING;
     add(&w->out, "%s {\n%s result = %s;\n", signature(w, instance), held(result), empty(result));
     declare(w);
     block(w, &instance->body->lines, result);
+    if (w->ends) add(&w->out, "end:;\n");
     drop_all(w);
     add(&w->out, "return result;\n}\n");
     undeclare(w);

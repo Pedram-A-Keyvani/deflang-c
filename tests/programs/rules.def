@@ -1,0 +1,75 @@
+use lib/languages
+use lib/forms
+use lib/console
+use lib/comparison
+use lib/logic
+use lib/math
+use lib/text
+use lib/lists
+use lib/tables
+use lib/joined
+
+// rules: the first that fits gives the word's value, and the word ends there
+def size of N
+    "none" when N = 0
+    "one" when N = 1
+    "a few" when N < 5
+    "many"
+
+// a rule's action runs only when its question is true
+def noisy NAME
+    say "ran " NAME
+    NAME
+def pick N
+    noisy "small" when N < 10
+    noisy "big"
+
+// in a loop: the list the loop holds is let go
+def first above 7 in NUMBERS
+    for each n in NUMBERS
+        n when n > 7
+    -1
+
+// under a question, and a whole number held as a C one
+def clamped N
+    N > 100 ?
+        100 when true
+    0 when N < 0
+    N
+
+// the question is the rest of the line
+def has error TABLE
+    "error" when TABLE has "error"
+    "fine"
+
+// an action that gives nothing: the word gives nothing
+def checked TEXT
+    say "too long" when length of TEXT > 3
+    TEXT
+
+// a table made before the rule ends the word is let go
+def counted WORDS
+    seen is a new table
+    put 1 in seen at "x"
+    count of WORDS when count of WORDS > 2
+    0
+
+say size of 0
+say size of 1
+say size of 3
+say size of 7
+say pick 3
+say pick 30
+say first above 7 in [3, 5, 8, 9, 10]
+say first above 7 in [3, 5]
+say clamped 500
+say clamped -4
+say clamped 42
+t is a new table
+put "x" in t at "error"
+say has error t
+say has error a new table
+checked "hello"
+say checked "hi"
+say counted ["a", "b", "c"]
+say counted ["a"]

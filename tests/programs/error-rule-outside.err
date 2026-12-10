@@ -1,0 +1,2 @@
+error-rule-outside.def, line 7: a rule ends a word: write it in one
+    "one" when x = 1

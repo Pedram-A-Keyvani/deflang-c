@@ -510,7 +510,7 @@ static const char *phrase_of(const Word *word, const Tokens *pattern) {
     return said.at;
 }
 /* what a word does, and how its body is read, as a hook in def-lang names them */
-static const char *const DOES[] = {"def", "c", "set", "choose", "each", "repeat", "while"}, *const READS[] = {"nothing", "words", "versions"};
+static const char *const DOES[] = {"def", "c", "set", "choose", "each", "repeat", "while", "rule"}, *const READS[] = {"nothing", "words", "versions"};
 static void facts(Text *out, int depth, const Source *source, const Word *original, bool made) {
     const char *clash;
     Word as = as_seen(source, original, &clash), *word = &as;
@@ -559,7 +559,7 @@ static bool set_fact(Word *word, const char *field, const char *value) {
     else if (!strcmp(field, "naming")) word->naming = *value == '1';
     else if (!strcmp(field, "leftward")) word->leftward = *value == '1';
     else if (!strcmp(field, "blocks")) word->blocks = *value == '1';
-    else if (!strcmp(field, "does") && (n = index_of(DOES, 7, value)) >= 0) word->does = (Does)n;
+    else if (!strcmp(field, "does") && (n = index_of(DOES, 8, value)) >= 0) word->does = (Does)n;
     else if (!strcmp(field, "reads") && (n = index_of(READS, 3, value)) >= 0) word->reads = (BodyKind)n;
     else if (!strcmp(field, "literal")) word->literal = (List){0}; /* its items follow */
     else return false;
@@ -579,6 +579,17 @@ static void change(Program *program, Source *source, Word *word, const char *fie
         program->version++;
     }
 }
+/* what the kernel does with a word's places: each must have them all */
+static void takes_right(const Word *word, Line *line) {
+    static const char *const SHAPE[] = {[SET] = "NAME is VALUE", [CHOOSE] = "VALUE if QUESTION otherwise OTHER", [EACH] = "for each ITEM in ITEMS, and BODY after a colon",
+                                        [REPEAT] = "repeat COUNT times, and BODY after a colon", [WHILE] = "repeat while QUESTION, and BODY after a colon", [RULE] = "ACTION when QUESTION"};
+    static const char *const NAME[] = {[SET] = "set", [CHOOSE] = "choose", [EACH] = "each", [REPEAT] = "repeat", [WHILE] = "while", [RULE] = "rule"};
+    static const int UPTO[] = {[SET] = 2, [CHOOSE] = 3, [EACH] = 3, [REPEAT] = 2, [WHILE] = 2, [RULE] = 2}, LEAST[] = {[SET] = 2, [CHOOSE] = 3, [EACH] = 2, [REPEAT] = 1, [WHILE] = 1, [RULE] = 2};
+    if (word->does < SET) return;
+    if (word->takes < LEAST[word->does] || word->takes > UPTO[word->does])
+        fail(line, "a `kernel %s` word has the places of %s", NAME[word->does], SHAPE[word->does]);
+}
+
 static void sort_words(Program *program) { /* lowest level first; those of one level keep their order */
     for (size_t i = 1; i < program->words.length; i++) {
         Word *word = program->words.at[i];
@@ -938,6 +949,7 @@ static Source *load_file(Loading *loading, const char *path, bool is_program) {
             open_language = language;
         }
         add_pattern(word, line, rest);
+        takes_right(word, line);
         push(&word->headers, line);
         word->line = line;
         bool body = word->reads != BODY_NONE;

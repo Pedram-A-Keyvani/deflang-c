@@ -266,7 +266,7 @@ static Node *phrase(Reading *r, int from, int to, bool block) {
                 if (seen && ((Seen *)seen->at[i])->clash)
                     fail(r->line, "%s change a word of this line differently (%s:%d): change it in this file to choose", ((Seen *)seen->at[i])->clash, strrchr(word->line->file, '/') ? strrchr(word->line->file, '/') + 1 : word->line->file, word->line->number);
                 winner = word, rival = NULL;
-                What what = word->does == SET ? ASSIGN : word->does == CHOOSE ? PICK : word->does == EACH ? LOOP : word->does == REPEAT ? TIMES : word->does == WHILE ? WHILE_LOOP : CALL;
+                What what = word->does == SET ? ASSIGN : word->does == CHOOSE ? PICK : word->does == EACH ? LOOP : word->does == REPEAT ? TIMES : word->does == WHILE ? WHILE_LOOP : word->does == RULE ? RULE_LINE : CALL;
                 chosen = node(what, NULL, word->takes);
                 chosen->word = word->written ? made_for(r, word, arguments) : word;
                 chosen->naming = as->naming;
@@ -362,6 +362,7 @@ static void in_place(Line *line, Node *node, bool alone) {
     bool loop = node->what == LOOP || node->what == TIMES || node->what == WHILE_LOOP;
     bool sets = node->what == ASSIGN || loop || (node->what == CALL && node->naming);
     if (sets && !alone) fail(line, "a name cannot be set in the middle of a line");
+    if (node->what == RULE_LINE && !alone) fail(line, "a rule is a line of its own: ACTION when QUESTION");
     for (int i = 0; i < node->length; i++)
         if (node->at[i]) in_place(line, node->at[i], loop && i == node->length - 1);
 }

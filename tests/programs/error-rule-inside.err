@@ -1,0 +1,2 @@
+error-rule-inside.def, line 7: a rule is a line of its own: ACTION when QUESTION
+    say (1 when N = 1)

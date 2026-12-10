@@ -54,7 +54,7 @@ What the compiler itself reads. Every other word of a program, `def` and `say` a
 | `language`, `modifier`, `statement`, `flag` | [Entries](#entries-the-words-a-library-is-written-with) |
 | `words`, `hook define`, `hook body`, `hook line` | [Entries](#entries-the-words-a-library-is-written-with) |
 | `answers` | [Questions answered while compiling](#questions-answered-while-compiling) |
-| `kernel set`, `kernel choose`, `kernel each`, `kernel repeat`, `kernel while` | [What the compiler does itself](#what-the-compiler-does-itself) |
+| `kernel set`, `kernel choose`, `kernel each`, `kernel repeat`, `kernel while`, `kernel rule` | [What the compiler does itself](#what-the-compiler-does-itself) |
 | `use .../kernel`, `use .../kernel as NAME` | [The kernel](#the-kernel-def-lang-that-runs-while-compiling) |
 | `start`, `needs ... as NAME`, `replace ... => FOLDER` (in `package.txt`) | [Packages](#packages) |
 
@@ -272,8 +272,23 @@ compiling is built by the same compiler, run, and kept in the cache folder.
 
 ### What the compiler does itself
 
-Only what needs part of a line to wait, or a name to be set: **set**, **choose**, **each**, **repeat**
-and **while**. `forms.def` in `deflang-lib` gives them their phrases.
+Only what needs part of a line to wait, a name to be set, or a word to end: **set**, **choose**,
+**each**, **repeat**, **while** and **rule**. `forms.def` in `deflang-lib` gives them their phrases.
+
+A **rule** is a line of a word, `ACTION when QUESTION`: when QUESTION is true, ACTION runs, its
+value is what the word gives, and the word ends there. ACTION runs only then, and the question
+takes the rest of the line. A word can be written as its rules, in order, like a journal of the
+job, with what is done when none fits on the last line:
+
+```
+def the address in ASKED
+    turned away with "431 Request Header Fields Too Large" saying "The request is too long." when ASKED was cut off
+    hung up when ASKED never ended
+    turned away with "405 Method Not Allowed" saying "Only GET is answered." when not ((the method of ASKED) = "GET")
+    the address of ASKED
+```
+
+It is C's `if (...) { result = ...; goto end; }`, with what the loops it is in hold let go first.
 
 ## deflang-lib
 

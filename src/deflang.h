@@ -45,7 +45,7 @@ List read_file(const char *path); /* the lines of level 0 */
 Tokens tokens_of(const Line *line, const char *text);
 
 /* words.c */
-typedef enum { DEF, CCODE, SET, CHOOSE, EACH, REPEAT, WHILE } Does;
+typedef enum { DEF, CCODE, SET, CHOOSE, EACH, REPEAT, WHILE, RULE } Does;
 typedef enum { BODY_NONE, BODY_WORDS, BODY_VERSIONS } BodyKind; /* how a word's body is read: not at all, as def-lang lines, or as C versions */
 /* what the compiler knows about a question without running it */
 typedef enum { ASKS_NOTHING, ASKS_KIND, ASKS_AND, ASKS_OR, ASKS_NOT } Answers;
@@ -136,7 +136,7 @@ void self_wrote(Source *file, const char *given, const char *told);
 typedef struct { List names; int parameters; List globals; /* of Global, or NULL, for each name */ } Scope;
 typedef struct { const char *name; Global *global; } Take; /* a shared name, as a file calls it */
 Global *global_of(const Scope *scope, size_t n); /* the shared name that a variable is, or NULL */
-typedef enum { INTEGER, REAL, STRING_VALUE, VARIABLE, LIST_VALUE, CALL, ASSIGN, PICK, LOOP, TIMES, WHILE_LOOP } What;
+typedef enum { INTEGER, REAL, STRING_VALUE, VARIABLE, LIST_VALUE, CALL, ASSIGN, PICK, LOOP, TIMES, WHILE_LOOP, RULE_LINE } What;
 typedef struct Node Node;
 struct Node {
     What what;
