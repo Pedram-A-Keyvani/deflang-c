@@ -1,9 +1,9 @@
-say VALUE                                    console.def:10  level 1
-give NAME                                    console.def:16  level 1
-wait COUNT times                             console.def:60  level 1
-wait COUNT                                   console.def:61  level 1
-the environment NAME                         console.def:38  level 2
-the environment NAME or else ELSE            console.def:49  level 2
+say VALUE                                    console.def:12  level 1
+give NAME                                    console.def:18  level 1
+wait COUNT times                             console.def:57  level 1
+wait COUNT                                   console.def:58  level 1
+the environment NAME                         console.def:40  level 2
+the environment NAME or else ELSE            console.def:51  level 2
 area of SIDE                                 shapes.def:4
 LOUD shouted                                 words-listed.def:6
 LOUD yelled                                  words-listed.def:7
