@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#include <stdint.h>
 
 typedef struct { Program *program; Types *types; Instance *instance; Text out, fixed, setup; Line *line; int next, site, texts; bool through; bool calls; /* the line being written calls a def-lang word */ } Writer;
 typedef struct { const char *name; bool owned; Kinds kinds; } Value;
@@ -213,6 +214,55 @@ static Value call(Writer *w, Node *node, Value *values, Kinds result) {
     return out;
 }
 
+/* Whole numbers that cannot reach 2^61 either way: a sum or difference of two of them fits in
+ * 64 bits, so a word that `answers +` or `answers -` is C's own + or - for them, with no check,
+ * and GCC can count a loop's turns ahead and run it several items at a time.
+ * A name of a word's own is such a number when every line that sets it gives a number written
+ * as text of at most 2^32 either way, itself, or itself plus or minus 1, as `count is count + 1`.
+ * From 2^32 it takes 2^61 - 2^32 steps of one to reach 2^61: more than 70 years at a billion a
+ * second, which no app runs. */
+#define SMALL_START (INT64_C(1) << 32)
+#define SMALL (INT64_C(1) << 61)
+static bool literal_within(const Node *node, int64_t most) {
+    if (node->what != INTEGER) return false;
+    errno = 0;
+    long long n = strtoll(node->text, NULL, 10);
+    return !errno && n <= most && n >= -most;
+}
+static bool is_name(const Node *node, int n) { return node->what == VARIABLE && node->variable == n; }
+static bool a_step(const Node *node, int n) { /* what a line may set the name n to */
+    if (literal_within(node, SMALL_START) || is_name(node, n)) return true;
+    if (node->what == PICK) return a_step(node->at[0], n) && a_step(node->at[2], n);
+    if (node->what != CALL || !node->word->adds || node->naming) return false;
+    const Node *one = node->at[1], *other = node->at[0];
+    if (is_name(other, n) && one->what == INTEGER && !strcmp(one->text, "1")) return true;
+    return node->word->adds == '+' && is_name(one, n) && other->what == INTEGER && !strcmp(other->text, "1");
+}
+static bool lines_only_step(const List *statements, int n);
+static bool only_steps(const Node *node, int n) { /* whether the lines under it set n only by steps */
+    if (!node) return true;
+    if (node->what == ASSIGN && node->at[0]->variable == n && !a_step(node->at[1], n)) return false;
+    if (node->what == LOOP && node->at[0]->variable == n) return false;
+    if (node->what == CALL && node->naming && node->at[0]->variable == n) return false;
+    for (int i = node->what == ASSIGN || node->what == LOOP || node->naming ? 1 : 0; i < node->length; i++)
+        if (!only_steps(node->at[i], n)) return false;
+    return lines_only_step(&node->block, n);
+}
+static bool lines_only_step(const List *statements, int n) {
+    for (size_t i = 0; i < statements->length; i++) {
+        const Statement *s = statements->at[i];
+        if (!only_steps(s->node, n) || !lines_only_step(&s->block, n)) return false;
+    }
+    return true;
+}
+static bool small(Writer *w, const Node *node) {
+    if (literal_within(node, SMALL)) return true;
+    if (node->what != VARIABLE) return false;
+    int n = node->variable;
+    const Scope *scope = &w->instance->body->scope;
+    return n >= scope->parameters && !global_of(scope, n) && variable_kinds(w, n) == INT && lines_only_step(&w->instance->body->lines, n);
+}
+
 /* a C word: the version the kinds are sure to get, or the function that picks while running */
 static Value native_call(Writer *w, Node *node, Value *values, Kinds result) {
     Word *word = node->word;
@@ -228,6 +278,8 @@ static Value native_call(Writer *w, Node *node, Value *values, Kinds result) {
         if (!plain(result)) return (Value){got.name, true, result};
         return fresh(w, result, as(got, result));
     }
+    if (word->adds && values[0].kinds == INT && values[1].kinds == INT && small(w, node->at[0]) && small(w, node->at[1]))
+        return fresh(w, INT, form("(%s %c %s)", as(values[0], INT), word->adds, as(values[1], INT)));
     Version *version = word->versions.at[k];
     for (int n = 0; n < word->takes; n++) {
         Kinds wanted = takes(version->given[n]);

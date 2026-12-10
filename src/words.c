@@ -768,13 +768,18 @@ static void read_versions(Word *word) {
         if (tokens.length > 1 && !strcmp(tokens.at[0].text, "answers")) {
             static const struct { const char *name; unsigned kind; } asked[] = {{"nothing", NOTHING}, {"bool", BOOL}, {"int", INT}, {"float", FLOAT}, {"text", TEXT}, {"list", LIST | RANGE}, {"table", TABLE}};
             const char *first = tokens.at[1].text;
+            if ((!strcmp(first, "+") || !strcmp(first, "-")) && tokens.length == 2) {
+                if (word->takes != 2) fail(line, "`answers %s` does not fit this phrase", first);
+                word->adds = *first;
+                continue;
+            }
             word->answers = !strcmp(first, "and") ? ASKS_AND : !strcmp(first, "or") ? ASKS_OR : !strcmp(first, "not") ? ASKS_NOT : ASKS_KIND;
             if (word->takes != (word->answers == ASKS_AND || word->answers == ASKS_OR ? 2 : 1)) fail(line, "`answers %s` does not fit this phrase", first);
             for (int t = 1; word->answers == ASKS_KIND && t < tokens.length; t += 2) {
                 unsigned kind = 0;
                 for (size_t k = 0; k < sizeof asked / sizeof *asked; k++)
                     if (!strcmp(tokens.at[t].text, asked[k].name)) kind = asked[k].kind;
-                if (!kind || (t + 1 < tokens.length && strcmp(tokens.at[t + 1].text, "or"))) fail(line, "`answers` names kinds with `or` between, or `and`, `or`, `not`");
+                if (!kind || (t + 1 < tokens.length && strcmp(tokens.at[t + 1].text, "or"))) fail(line, "`answers` names kinds with `or` between, or `and`, `or`, `not`, `+`, `-`");
                 word->asks |= kind;
             }
             continue;

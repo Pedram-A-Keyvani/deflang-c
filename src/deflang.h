@@ -68,6 +68,7 @@ typedef struct {
     List versions; /* of Version, for CCODE */
     Answers answers; /* a question the compiler can answer itself, */
     unsigned asks;   /* ASKS_KIND: yes when A0 is one of these kinds */
+    char adds;       /* `answers +` or `answers -`: for two whole numbers, C's + or - with a check */
     int number;
     struct Body *body; /* for DEF */
     List headers;  /* of Line: where each phrase is written */

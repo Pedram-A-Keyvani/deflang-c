@@ -204,8 +204,18 @@ machine VALUE is a number
         return VALUE.tag == DL_INT || VALUE.tag == DL_FLOAT;
 ```
 
-`answers and`, `answers or` and `answers not` are for words that join or turn such questions. A
-library word that calls no def-lang word costs nothing to call, and an error in it is reported at
+`answers and`, `answers or` and `answers not` are for words that join or turn such questions.
+
+`answers +` and `answers -` say that, for two whole numbers, the word is C's `+` or `-` with a
+check for overflow. Where both are sure to be small, the compiler writes C's own `+` or `-` with no
+check, so GCC can run a loop several bytes at a time. A number written in the line is small up to
+2^61 either way; so is a name of the word's own when every line that sets it gives a number written
+as text of at most 2^32 either way, itself, or itself plus or minus 1 (`count is count + 1`). From
+2^32 it takes 2^61 - 2^32 steps of one to reach 2^61, more than 70 years at a billion a second.
+A count over a 150 KB text in def-lang took 2.08M instructions with the check and 1.02M without
+(0.88M in C).
+
+A library word that calls no def-lang word costs nothing to call, and an error in it is reported at
 the line that uses it.
 
 ### The kernel: def-lang that runs while compiling
