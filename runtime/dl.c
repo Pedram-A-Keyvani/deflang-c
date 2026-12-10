@@ -244,6 +244,8 @@ dl_value dl_copied(dl_value v) {
         return dl_of_list(list);
     }
     if (v.tag == DL_LIST) {
+        uint64_t kind = v.as.list->kind;
+        if (v.as.list->count == 1 && kind != DL_LIST && kind != DL_TABLE && kind != DL_RANGE && kind != DL_MIXED) return v; /* nobody else holds it, or anything in it */
         dl_list list = dl_list_new();
         for (size_t i = 0; i < v.as.list->length; i++) dl_list_add(list, dl_kept(dl_keep(dl_list_at(v.as.list, i))));
         dl_drop(v);
