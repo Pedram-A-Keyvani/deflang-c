@@ -19,17 +19,17 @@ language describe alongside
         WORD["leftward"] is true
         WORD["level"] is self["last word"]["level"]
 flag shouted
-    words shouted A0
+    words shouted NAMES
     hook define WORD
-        add "A0" to WORD["literal"]
+        add "NAMES" to WORD["literal"]
 
-describe[level 4] A0 minus A1
-    A0 - A1
+describe[level 4] FIRST minus SECOND
+    FIRST - SECOND
 // on the level of minus, so a line is read from the left; without it this says 5
-describe alongside A0 plus A1
-    A0 + A1
-describe[shouted LOUDLY] A0 LOUDLY
-    A0 * 10
+describe alongside FIRST plus SECOND
+    FIRST + SECOND
+describe[shouted LOUDLY] NUMBER LOUDLY
+    NUMBER * 10
 
 say 10 minus 2 plus 3
 say 4 LOUDLY

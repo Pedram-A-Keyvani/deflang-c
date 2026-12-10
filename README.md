@@ -152,14 +152,14 @@ modifier alongside              // on the level of the word before
         if (self->before) self->word->level = self->before->level;   // in thousandths
 
 statement shout
-    words shout A0              // a whole line: shout hello
+    words shout WORDS           // a whole line: shout hello
     hook line
         printf("%s\n", self->args[0]); fflush(stdout);
 ```
 
 | Under an entry | Meaning |
 |---|---|
-| `words PATTERN` | how a statement or flag is written; `A0`, `A1`, ... take the words in their places, each up to the next word of the pattern |
+| `words PATTERN` | how a statement or flag is written; names in capitals take the words in their places, each up to the next word of the pattern (a C hook reads them as `self->args[0]`, `[1]`, ... in order) |
 | `hook define` | a language, modifier or flag: runs when a word is made, before its phrase is read |
 | `hook body` | a language: runs when the lines below a word are known (the kernel reads `given` lines itself) |
 | `hook line` | a statement: runs when its line is read |
@@ -172,8 +172,8 @@ every function of the kernel. The C of a library's hooks is compiled once, with 
 whose hooks have not changed costs a `dlopen`, a few milliseconds.
 
 A `hook define` can be def-lang instead: `hook define WORD`, with WORD the table of the word being
-made (`level`, `naming`, `blocks`, `leftward`, `does`, `reads`, `literal`) and A0, A1, ... what
-`words` took. Lines that only set a fact, like `WORD["level"] is A0`, the kernel does itself, so a
+made (`level`, `naming`, `blocks`, `leftward`, `does`, `reads`, `literal`) and the names in capitals of
+`words` what they took. Lines that only set a fact, like `WORD["level"] is LEVEL`, the kernel does itself, so a
 library's own entries can be written so; anything else runs while compiling, in a file that uses
 the kernel, and may read `self`:
 
@@ -189,7 +189,7 @@ language describe alongside       // a def on the level of the word before
 A statement's `hook line LINE` sets facts of its line the same way: `shared c` (its lines below are
 shared C) and `shares` (`NAME is VALUE` after it is a name the words share). A language that sets
 `reads` to `versions` needs no `hook body`: the kernel reads its `given` lines, and `WORD["one for
-each"] is "A0 in A1"` is what `[for NAME in [a, b]]` does. So deflang-lib's hooks are def-lang
+each"] is "NAMES in ITEMS"` is what `[for NAME in [a, b]]` does. So deflang-lib's hooks are def-lang
 only; C hooks stay for a library or program that wants one. `hook body` is C.
 
 ### Questions answered while compiling

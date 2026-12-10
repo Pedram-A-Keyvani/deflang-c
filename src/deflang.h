@@ -103,7 +103,7 @@ typedef struct Hook {
     Word *word;          /* the word being made (a new one, with no level); NULL for a statement */
     Word *before;        /* the word made before it, or NULL */
     const char *phrase;  /* a word's phrase as written, after its modifiers and language; a hook may change it */
-    const char *args[8]; /* what the `words` of a flag or statement took: A0, A1, ... */
+    const char *args[8]; /* what the names in capitals of a flag's or statement's `words` took, in order */
     List replace;        /* lines to read in the place of `line`, when a hook sets it */
     bool in_program;     /* the line is in the program, not a library */
     bool declined;       /* a statement's hook: the line is not mine, read it as any other */

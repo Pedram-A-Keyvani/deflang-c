@@ -1,6 +1,6 @@
 use lib/console
 statement shout
-    words shout A0
+    words shout WORDS
     hook line
         printf("%s\n", self->args[0]); fflush(stdout);
 shout hello

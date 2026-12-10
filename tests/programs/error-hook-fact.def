@@ -4,5 +4,5 @@ language describe
     hook define WORD
         WORD["colour"] is "red"
 
-describe A0 twice
-    A0
+describe NUMBER twice
+    NUMBER

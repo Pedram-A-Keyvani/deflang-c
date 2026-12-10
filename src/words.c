@@ -11,10 +11,11 @@
 
 /* One hook: C that is compiled when first needed, together with the others not yet compiled; or
  * def-lang, with `name` the table of the word being made (`hook define WORD`). */
-typedef struct { Line *code; int id; HookFunction function; const char *name; } Slot;
+typedef struct { Line *code; int id; HookFunction function; const char *name; const char **arguments; } Slot;
 typedef struct {
     const char *kind, *name; /* `language`, `modifier`, `statement` or `flag`; one or more words */
     Tokens words;            /* how a statement or flag is written: its name, or its `words` */
+    const char *arguments[8]; /* the names in capitals in its `words`, in order: what a hook calls each */
     Slot *define, *body, *line;
     Source *home;            /* the file that declared it: it reaches that file and those that use it */
 } Entry;
@@ -160,9 +161,9 @@ static bool is_hook(Line *line, const char *moment, const char **name) {
     if (strcmp(moment, "body") && said.length == 1 && is_argument(said.at[0]) && !is_slot(rest, NULL)) { *name = rest; return true; }
     fail(line, "a hook line is `hook define`, `hook body` or `hook line` with its C below, or `hook define NAME` or `hook line NAME` with def-lang below");
 }
-static Slot *slot_of(Loading *loading, Line *line, const char *name) {
+static Slot *slot_of(Loading *loading, Line *line, const char *name, const char **arguments) {
     Slot *slot = take(sizeof *slot);
-    slot->code = line, slot->name = name;
+    slot->code = line, slot->name = name, slot->arguments = arguments;
     slot->id = loading->slots++;
     if (!line->below.length) fail(line, name ? "a hook needs its def-lang below it" : "a hook needs its C below it");
     if (!name) push(&loading->pending, slot);
@@ -181,15 +182,20 @@ static void declare(Loading *loading, Line *line, const char *kind, const char *
         if (starts(field->text, "words", &rest)) {
             if (!word) fail(field, "only a statement or a flag is written with `words`");
             entry->words = tokens_of(field, rest);
+            for (int t = 0, n = 0; t < entry->words.length; t++)
+                if (is_argument(entry->words.at[t]) && entry->words.at[t].kind == WORD) {
+                    if (n == 8) fail(field, "a pattern takes 8 names in capitals at most");
+                    entry->arguments[n++] = entry->words.at[t].text;
+                }
         } else if (is_hook(field, "define", &name)) {
             if (word && !strcmp(kind, "statement")) fail(field, "a statement has `hook line`");
-            entry->define = slot_of(loading, field, name);
+            entry->define = slot_of(loading, field, name, entry->arguments);
         } else if (is_hook(field, "body", &name)) {
             if (strcmp(kind, "language")) fail(field, "only a language reads a body");
-            entry->body = slot_of(loading, field, name);
+            entry->body = slot_of(loading, field, name, entry->arguments);
         } else if (is_hook(field, "line", &name)) {
             if (strcmp(kind, "statement")) fail(field, "only a statement has `hook line`");
-            entry->line = slot_of(loading, field, name);
+            entry->line = slot_of(loading, field, name, entry->arguments);
         } else fail(field, "an entry has `words` and hooks: `hook define`, `hook body` or `hook line`");
     }
     if (!strcmp(kind, "statement") && !entry->line) fail(line, "a statement needs `hook line`");
@@ -247,17 +253,17 @@ static Entry *entry_of(Loading *loading, const Line *line, const char *kind, con
     return found;
 }
 /* the tokens are the words of a statement or flag, its slots taking the words in their places */
+static bool is_named(Token token) { return token.kind == WORD && is_argument(token); }
 static bool written_as(const Tokens *pattern, const Tokens *tokens, const char **args) {
     int t = 0;
-    for (int p = 0; p < pattern->length; p++) {
-        int n;
-        if (is_slot(pattern->at[p].text, &n)) {
+    for (int p = 0, n = 0; p < pattern->length; p++) {
+        if (is_named(pattern->at[p])) { /* a name in capitals takes the words up to the next word of the pattern */
             if (t >= tokens->length) return false;
             Text all = {0};
-            const char *until = p + 1 < pattern->length ? pattern->at[p + 1].text : NULL;
+            const Token *until = p + 1 < pattern->length ? &pattern->at[p + 1] : NULL;
             do add(&all, "%s%s", all.length ? " " : "", tokens->at[t++].text);
-            while (t < tokens->length && (!until || (!is_slot(until, NULL) && strcmp(tokens->at[t].text, until))));
-            args[n] = all.at;
+            while (t < tokens->length && (!until || (!is_named(*until) && strcmp(tokens->at[t].text, until->text))));
+            args[n++] = all.at;
         } else {
             if (t >= tokens->length || strcmp(tokens->at[t].text, pattern->at[p].text)) return false;
             t++;
@@ -648,21 +654,22 @@ static void run_self(Loading *loading, const Line *where, List lines, Word *defi
 }
 
 /* `NAME["FACT"] is VALUE`, or `add VALUE to NAME["FACT"]`, with VALUE a number, a text, true or
- * false, or A0, A1, ...: the fact and the value, with what `words` took written in for A0, A1, ...
- * (in a text too); NULL when the line is something else */
-static const char *fact_said(const Line *line, const char *name, const char *const *args, const char **fact, bool *adding) {
+ * false, or a name of the pattern: the fact and the value, with what `words` took written in for
+ * the pattern's names (in a text too); NULL when the line is something else */
+static const char *fact_said(const Line *line, const char *name, const char *const *names, const char *const *args, const char **fact, bool *adding) {
     Tokens t = tokens_of(line, line->text);
     int at = t.length == 6 && !strcmp(t.at[4].text, "is") ? 0 : t.length == 7 && !strcmp(t.at[0].text, "add") && !strcmp(t.at[2].text, "to") ? 3 : -1;
     if (at < 0 || line->below.length || strcmp(t.at[at].text, name) || strcmp(t.at[at + 1].text, "[") || t.at[at + 2].kind != STRING || strcmp(t.at[at + 3].text, "]")) return NULL;
     Token value = t.at[at ? 1 : 5];
     int n;
     *fact = t.at[at + 2].text, *adding = at != 0;
-    if (value.kind == WORD && is_slot(value.text, &n)) return args[n];
+    for (n = 0; n < 8; n++)
+        if (value.kind == WORD && names[n] && args[n] && !strcmp(value.text, names[n])) return args[n];
     if (value.kind == WORD && (!strcmp(value.text, "true") || !strcmp(value.text, "false"))) return value.text[0] == 't' ? "1" : "0";
     if (value.kind == STRING) {
         const char *text = value.text;
         for (n = 0; n < 8; n++)
-            if (args[n]) text = replaced(text, form("A%d", n), args[n]);
+            if (names[n] && args[n]) text = replaced(text, names[n], args[n]);
         return text;
     }
     return value.kind == NUMBER || !strcmp(*fact, "level") ? value.text : NULL;
@@ -725,17 +732,17 @@ static void set_said(Hook *hook, const Line *line, const char *fact, const char 
     else if (adding || !set_fact(hook->word, fact, value)) fail(line, "a word has no fact `%s` that can be set to `%s`", fact, value);
 }
 /* A hook in def-lang: NAME is the table of the word being made, or of a statement's line, and
- * A0, A1, ... what `words` took. Lines that only set facts the kernel does itself, so the words a
+ * the names in capitals of `words` are what they took. Lines that only set facts the kernel does itself, so the words a
  * library is written with can be declared so; anything else runs while compiling, in a file that
  * uses the kernel. */
 static void run_def_hook(Loading *loading, Slot *slot, Hook *hook) {
     const List *lines = &slot->code->below;
     const char *fact, *value;
     bool adding, plain = true;
-    for (size_t i = 0; i < lines->length; i++) plain = plain && fact_said(lines->at[i], slot->name, hook->args, &fact, &adding);
+    for (size_t i = 0; i < lines->length; i++) plain = plain && fact_said(lines->at[i], slot->name, slot->arguments, hook->args, &fact, &adding);
     if (plain) {
         for (size_t i = 0; i < lines->length; i++)
-            value = fact_said(lines->at[i], slot->name, hook->args, &fact, &adding), set_said(hook, lines->at[i], fact, value, adding);
+            value = fact_said(lines->at[i], slot->name, slot->arguments, hook->args, &fact, &adding), set_said(hook, lines->at[i], fact, value, adding);
         return;
     }
     const char *kernel = slot->code->source->kernel;
@@ -745,7 +752,7 @@ static void run_def_hook(Loading *loading, Slot *slot, Hook *hook) {
     for (size_t i = 0; i < lines->length; i++) {
         Line *line = lines->at[i];
         for (int n = 0; n < 8; n++)
-            if (hook->args[n]) line = with_value(line, 0, form("A%d", n), hook->args[n]);
+            if (slot->arguments[n] && hook->args[n]) line = with_value(line, 0, slot->arguments[n], hook->args[n]);
         push(&body, with_value(line, 0, slot->name, form("%s[\"definition\"]", kernel)));
     }
     run_self(loading, hook->line, body, hook->word);

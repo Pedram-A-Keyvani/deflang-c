@@ -1,7 +1,7 @@
 use lib/languages
 
 statement shout
-    words shout A0
+    words shout WORDS
     hook line in c
         printf("x");
 

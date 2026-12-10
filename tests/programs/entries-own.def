@@ -12,7 +12,7 @@ modifier alongside
     hook define
         if (self->before) self->word->level = self->before->level;
 flag foreach
-    words foreach A0 of A1
+    words foreach NAME of VALUES
     hook define
         char *values = copy(self->args[1], strlen(self->args[1]));
         for (char *value = strtok(values, " "); value; value = strtok(NULL, " ")) {
