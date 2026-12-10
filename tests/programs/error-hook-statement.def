@@ -1,0 +1,9 @@
+use lib/languages
+use lib/console
+
+statement shout
+    words shout A0
+    hook line LINE
+        LINE["shared c"] is 1 + 1
+
+shout hi

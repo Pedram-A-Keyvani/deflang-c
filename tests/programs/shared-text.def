@@ -1,0 +1,6 @@
+use lib/statements
+use lib/forms
+use lib/console
+
+shared greeting is "hi, there"
+say greeting

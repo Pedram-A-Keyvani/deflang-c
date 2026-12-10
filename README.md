@@ -141,10 +141,10 @@ a number or a truth, it becomes a plain C one.
 
 The kernel reads `use` and four words that declare an entry: `language`, `modifier`, `statement`
 and `flag`. Everything else on a line (`def`, `machine`, `naming`, `cshared`, `[for ... in]`,
-`kernel set`) is declared in `deflang-lib` (the folders `languages/`, `modifiers/`, `statements/` and `flags/` of `deflang-lib`), and what it does is the
-**C of its hooks**: ordinary C that the kernel runs while it reads the library, and that can read
-and change anything the kernel keeps about the word or line. A library, or a program, declares its
-own the same way:
+`kernel set`) is declared in `deflang-lib` (the folders `languages/`, `modifiers/`, `statements/` and `flags/` of `deflang-lib`), and what it does is said by its
+**hooks**: in deflang-lib, def-lang that sets facts the kernel acts on (below); or ordinary C that
+the kernel runs while it reads the library, and that can read and change anything the kernel keeps
+about the word or line. A library, or a program, declares its own the same way:
 
 ```
 modifier alongside              // on the level of the word before
@@ -161,7 +161,7 @@ statement shout
 |---|---|
 | `words PATTERN` | how a statement or flag is written; `A0`, `A1`, ... take the words in their places, each up to the next word of the pattern |
 | `hook define` | a language, modifier or flag: runs when a word is made, before its phrase is read |
-| `hook body` | a language: runs when the lines below a word are known (`machine` reads its `given` lines here) |
+| `hook body` | a language: runs when the lines below a word are known (the kernel reads `given` lines itself) |
 | `hook line` | a statement: runs when its line is read |
 
 A hook is the body of `void hook(Hook *self)`, written against [src/deflang.h](src/deflang.h): the
@@ -186,7 +186,11 @@ language describe alongside       // a def on the level of the word before
         WORD["level"] is self["last word"]["level"]
 ```
 
-`hook body` and `hook line` are C, and so is a modifier in front of a name (`shared visits is 0`).
+A statement's `hook line LINE` sets facts of its line the same way: `shared c` (its lines below are
+shared C) and `shares` (`NAME is VALUE` after it is a name the words share). A language that sets
+`reads` to `versions` needs no `hook body`: the kernel reads its `given` lines, and `WORD["one for
+each"] is "A0 in A1"` is what `[for NAME in [a, b]]` does. So deflang-lib's hooks are def-lang
+only; C hooks stay for a library or program that wants one. `hook body` is C.
 
 ### Questions answered while compiling
 

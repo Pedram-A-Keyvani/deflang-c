@@ -1,2 +1,2 @@
-error-hook-old.def, line 5: a hook line is `hook define`, `hook body` or `hook line` with its C below, or `hook define NAME` with def-lang below
+error-hook-old.def, line 5: a hook line is `hook define`, `hook body` or `hook line` with its C below, or `hook define NAME` or `hook line NAME` with def-lang below
     hook line in c

@@ -1,0 +1,2 @@
+error-hook-statement.def, line 6: a statement's hook in def-lang only sets facts, like `LINE["shared c"] is true`
+    hook line LINE

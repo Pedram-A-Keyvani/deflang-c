@@ -157,8 +157,8 @@ static bool is_hook(Line *line, const char *moment, const char **name) {
     if (!strcmp(line->text, hook)) return true;
     if (!starts(line->text, hook, &rest)) return false;
     Tokens said = tokens_of(line, rest);
-    if (!strcmp(moment, "define") && said.length == 1 && is_argument(said.at[0]) && !is_slot(rest, NULL)) { *name = rest; return true; }
-    fail(line, "a hook line is `hook define`, `hook body` or `hook line` with its C below, or `hook define NAME` with def-lang below");
+    if (strcmp(moment, "body") && said.length == 1 && is_argument(said.at[0]) && !is_slot(rest, NULL)) { *name = rest; return true; }
+    fail(line, "a hook line is `hook define`, `hook body` or `hook line` with its C below, or `hook define NAME` or `hook line NAME` with def-lang below");
 }
 static Slot *slot_of(Loading *loading, Line *line, const char *name) {
     Slot *slot = take(sizeof *slot);
@@ -647,53 +647,158 @@ static void run_self(Loading *loading, const Line *where, List lines, Word *defi
     take_back(loading, where, given, definition);
 }
 
-/* `WORD["FACT"] is VALUE`, or `add VALUE to WORD["FACT"]`, with VALUE a number, a text, true or
- * false: the fact and the value, as records have them; NULL when the line is something else */
-static const char *fact_said(const Line *line, const char *name, const char **fact, bool *adding) {
+/* `NAME["FACT"] is VALUE`, or `add VALUE to NAME["FACT"]`, with VALUE a number, a text, true or
+ * false, or A0, A1, ...: the fact and the value, with what `words` took written in for A0, A1, ...
+ * (in a text too); NULL when the line is something else */
+static const char *fact_said(const Line *line, const char *name, const char *const *args, const char **fact, bool *adding) {
     Tokens t = tokens_of(line, line->text);
     int at = t.length == 6 && !strcmp(t.at[4].text, "is") ? 0 : t.length == 7 && !strcmp(t.at[0].text, "add") && !strcmp(t.at[2].text, "to") ? 3 : -1;
     if (at < 0 || line->below.length || strcmp(t.at[at].text, name) || strcmp(t.at[at + 1].text, "[") || t.at[at + 2].kind != STRING || strcmp(t.at[at + 3].text, "]")) return NULL;
     Token value = t.at[at ? 1 : 5];
+    int n;
     *fact = t.at[at + 2].text, *adding = at != 0;
+    if (value.kind == WORD && is_slot(value.text, &n)) return args[n];
     if (value.kind == WORD && (!strcmp(value.text, "true") || !strcmp(value.text, "false"))) return value.text[0] == 't' ? "1" : "0";
-    return value.kind == NUMBER || value.kind == STRING || !strcmp(*fact, "level") ? value.text : NULL;
-}
-/* A hook in def-lang: NAME is the table of the word being made, A0, A1, ... what `words` took.
- * Lines that only set facts the kernel does itself, so the words a library is written with can
- * be declared so; anything else runs while compiling, in a file that uses the kernel. */
-static void run_def_hook(Loading *loading, Slot *slot, Hook *hook) {
-    List lines = {0};
-    bool plain = true;
-    for (size_t i = 0; i < slot->code->below.length; i++) {
-        Line *line = slot->code->below.at[i];
-        for (int n = 0; n < 8; n++)
-            if (hook->args[n]) line = with_value(line, 0, form("A%d", n), hook->args[n]);
-        const char *fact;
-        bool adding;
-        plain = plain && fact_said(line, slot->name, &fact, &adding);
-        push(&lines, line);
+    if (value.kind == STRING) {
+        const char *text = value.text;
+        for (n = 0; n < 8; n++)
+            if (args[n]) text = replaced(text, form("A%d", n), args[n]);
+        return text;
     }
-    if (plain) {
-        for (size_t i = 0; i < lines.length; i++) {
-            const char *fact;
-            bool adding;
-            const char *value = fact_said(lines.at[i], slot->name, &fact, &adding);
-            char *end;
-            double level = strtod(value, &end);
-            if (!strcmp(fact, "level") && (end == value || *end || !(level >= 0 && level < 1000000))) fail(hook->line, "a level is a number, like `[level 2]`");
-            if (!strcmp(fact, "literal")) { /* words in capitals that are part of the phrase */
-                if (!adding) hook->word->literal = (List){0};
-                char *words = copy(value, strlen(value)), *rest;
-                for (char *one = strtok_r(words, " ", &rest); one; one = strtok_r(NULL, " ", &rest)) push(&hook->word->literal, one);
-            } else if (adding || !set_fact(hook->word, fact, value)) fail(lines.at[i], "a word has no fact `%s` that can be set to `%s`", fact, value);
+    return value.kind == NUMBER || !strcmp(*fact, "level") ? value.text : NULL;
+}
+/* `[for NAMES in [a b, c d]]`: the line once for each item, NAMES written as its words */
+static void one_for_each(Hook *hook, const char *said) {
+    const char *in = strstr(said, " in ");
+    char *names = copy(said, in ? (size_t)(in - said) : strlen(said)), *list = in ? copy(in + 4, strlen(in + 4)) : "";
+    size_t length = strlen(list);
+    if (length < 3 || list[0] != '[' || list[length - 1] != ']') fail(hook->line, "write `for NAME in [a, b]`");
+    list[length - 1] = 0;
+    char *name[8], *rest, *items;
+    int count = 0;
+    for (char *one = strtok_r(names, " ", &rest); one && count < 8; one = strtok_r(NULL, " ", &rest)) name[count++] = one;
+    for (char *item = strtok_r(list + 1, ",", &items); item; item = strtok_r(NULL, ",", &items)) {
+        Line *made = hook->line;
+        char *values, *value = strtok_r(item, " ", &values);
+        for (int n = 0; n < count; n++, value = strtok_r(NULL, " ", &values)) {
+            if (!value) fail(hook->line, "each item needs one word for each name");
+            made = with_value(made, 0, name[n], value);
         }
+        push(&hook->replace, made);
+    }
+}
+/* `shared total is 0`: a name the words of the file share while the app runs. The line runs where
+ * it is written in a program, and before the program in a library. */
+static void shares(Hook *hook) {
+    Tokens said = tokens_of(hook->line, hook->line->text);
+    if (said.length < 4 || strcmp(said.at[2].text, "is")) { hook->declined = true; return; } /* `shared is 3` sets a name */
+    Program *program = hook->program;
+    for (size_t i = 0; i < program->globals.length; i++) {
+        Global *global = program->globals.at[i];
+        if (global->home == hook->line->source && !strcmp(global->name, said.at[1].text)) fail(hook->line, "`%s` is shared already", global->name);
+    }
+    Global *global = take(sizeof *global);
+    *global = (Global){said.at[1].text, hook->line->source, 0, program->globals.length, false};
+    push(&program->globals, global);
+    Line *first = take(sizeof *first);
+    *first = *hook->line;
+    first->text = hook->line->text + said.at[1].at;
+    push(&program->main, first);
+}
+/* what the kernel does for a fact that a hook in def-lang sets */
+static void set_said(Hook *hook, const Line *line, const char *fact, const char *value, bool adding) {
+    char *end;
+    double level = strtod(value, &end);
+    bool yes = !strcmp(value, "1");
+    if (!hook->word) { /* a statement's line */
+        if (!strcmp(fact, "shared c") && !adding) { if (yes) push(&hook->program->shared, hook->line); }
+        else if (!strcmp(fact, "shares") && !adding) { if (yes) shares(hook); }
+        else fail(line, "a statement's line has no fact `%s` that can be set to `%s`", fact, value);
+        return;
+    }
+    if (!strcmp(fact, "level") && (end == value || *end || !(level >= 0 && level < 1000000))) fail(hook->line, "a level is a number, like `[level 2]`");
+    if (!strcmp(fact, "literal")) { /* words in capitals that are part of the phrase */
+        if (!adding) hook->word->literal = (List){0};
+        char *words = copy(value, strlen(value)), *rest;
+        for (char *one = strtok_r(words, " ", &rest); one; one = strtok_r(NULL, " ", &rest)) push(&hook->word->literal, one);
+    } else if (!strcmp(fact, "one for each") && !adding) one_for_each(hook, value);
+    else if (adding || !set_fact(hook->word, fact, value)) fail(line, "a word has no fact `%s` that can be set to `%s`", fact, value);
+}
+/* A hook in def-lang: NAME is the table of the word being made, or of a statement's line, and
+ * A0, A1, ... what `words` took. Lines that only set facts the kernel does itself, so the words a
+ * library is written with can be declared so; anything else runs while compiling, in a file that
+ * uses the kernel. */
+static void run_def_hook(Loading *loading, Slot *slot, Hook *hook) {
+    const List *lines = &slot->code->below;
+    const char *fact, *value;
+    bool adding, plain = true;
+    for (size_t i = 0; i < lines->length; i++) plain = plain && fact_said(lines->at[i], slot->name, hook->args, &fact, &adding);
+    if (plain) {
+        for (size_t i = 0; i < lines->length; i++)
+            value = fact_said(lines->at[i], slot->name, hook->args, &fact, &adding), set_said(hook, lines->at[i], fact, value, adding);
         return;
     }
     const char *kernel = slot->code->source->kernel;
+    if (!hook->word) fail(slot->code, "a statement's hook in def-lang only sets facts, like `%s[\"shared c\"] is true`", slot->name);
     if (!kernel) fail(slot->code, "a hook that does more than set facts runs while compiling: its file needs `use kernel`");
     List body = {0};
-    for (size_t i = 0; i < lines.length; i++) push(&body, with_value(lines.at[i], 0, slot->name, form("%s[\"definition\"]", kernel)));
+    for (size_t i = 0; i < lines->length; i++) {
+        Line *line = lines->at[i];
+        for (int n = 0; n < 8; n++)
+            if (hook->args[n]) line = with_value(line, 0, form("A%d", n), hook->args[n]);
+        push(&body, with_value(line, 0, slot->name, form("%s[\"definition\"]", kernel)));
+    }
     run_self(loading, hook->line, body, hook->word);
+}
+
+/* The lines below a word of C: a `given` line for each version, with the kinds of A0, A1, ... and
+ * `gives` the kinds it makes, and an `answers` line for a question the compiler can answer. */
+static void read_versions(Word *word) {
+    static const char *kinds[] = {"value", "int", "float", "text", "list", "table", "range", "bool", "nothing"};
+    for (size_t i = 0; i < word->line->below.length; i++) {
+        Line *line = word->line->below.at[i];
+        Tokens tokens = tokens_of(line, line->text);
+        if (tokens.length > 1 && !strcmp(tokens.at[0].text, "answers")) {
+            static const struct { const char *name; unsigned kind; } asked[] = {{"nothing", NOTHING}, {"bool", BOOL}, {"int", INT}, {"float", FLOAT}, {"text", TEXT}, {"list", LIST | RANGE}, {"table", TABLE}};
+            const char *first = tokens.at[1].text;
+            word->answers = !strcmp(first, "and") ? ASKS_AND : !strcmp(first, "or") ? ASKS_OR : !strcmp(first, "not") ? ASKS_NOT : ASKS_KIND;
+            if (word->takes != (word->answers == ASKS_AND || word->answers == ASKS_OR ? 2 : 1)) fail(line, "`answers %s` does not fit this phrase", first);
+            for (int t = 1; word->answers == ASKS_KIND && t < tokens.length; t += 2) {
+                unsigned kind = 0;
+                for (size_t k = 0; k < sizeof asked / sizeof *asked; k++)
+                    if (!strcmp(tokens.at[t].text, asked[k].name)) kind = asked[k].kind;
+                if (!kind || (t + 1 < tokens.length && strcmp(tokens.at[t + 1].text, "or"))) fail(line, "`answers` names kinds with `or` between, or `and`, `or`, `not`");
+                word->asks |= kind;
+            }
+            continue;
+        }
+        if (!tokens.length || strcmp(tokens.at[0].text, "given")) fail(line, "a C body is made of `given` lines");
+        Version *version = take(sizeof *version);
+        version->line = line;
+        int t = 1, taken = 0;
+        while (t < tokens.length && strcmp(tokens.at[t].text, "gives")) {
+            const char *kind = tokens.at[t++].text;
+            if (!strcmp(kind, ",")) continue;
+            if (!strcmp(kind, "nothing") && !word->takes) continue;
+            bool known = false;
+            for (int k = 0; k < 6; k++) known |= !strcmp(kind, kinds[k]);
+            if (!known || taken >= word->takes) fail(line, "`given` lists one kind for each of A0, A1, ...");
+            version->given[taken++] = kind;
+        }
+        if (taken != word->takes) fail(line, "`given` lists one kind for each of A0, A1, ...");
+        for (; t < tokens.length; t += 2) { /* gives KIND, or gives KIND or KIND ... */
+            if (t + 1 >= tokens.length || (version->gives && strcmp(tokens.at[t].text, "or"))) fail(line, "`gives` names a kind, or kinds with `or` between");
+            const char *found = NULL;
+            for (size_t k = 0; k < sizeof kinds / sizeof *kinds; k++)
+                if (!strcmp(tokens.at[t + 1].text, kinds[k])) found = kinds[k];
+            if (!found) fail(line, "unknown kind %s", tokens.at[t + 1].text);
+            push(&version->among, (void *)found);
+            version->gives = version->among.length > 1 ? "value" : found;
+        }
+        if (version->gives && !strcmp(version->gives, "nothing")) version->gives = NULL;
+        push(&word->versions, version);
+    }
+    if (!word->versions.length) fail(word->line, "a C body needs a `given` line");
 }
 
 static Source *load_file(Loading *loading, const char *path, bool is_program) {
@@ -829,6 +934,7 @@ static Source *load_file(Loading *loading, const char *path, bool is_program) {
         open = NULL;
         hook.word = word, hook.line = line;
         if (body) all_used(word), run(loading, language->body, &hook);
+        if (word->reads == BODY_VERSIONS && !language->body) read_versions(word); /* the kernel reads C versions itself */
         word->number = program->words.length;
         push(&program->words, word);
         program->version++;
