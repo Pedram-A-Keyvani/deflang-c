@@ -35,7 +35,7 @@ static const char *phrase_of(const Word *word, Tokens tokens, const char *own) {
     }
     return first ? first : "";
 }
-static void phrases(const Program *program, const Line *line, Tokens tokens, const Node *node, int *opens, int *closes, bool root) {
+static void phrases(const Program *program, const Line *line, Tokens tokens, const Node *node, int *opens, int *closes, bool root, bool print) {
     if (!node) return;
     if (node->word && node->to > node->from) {
         char *own = take(tokens.length + 1);
@@ -52,32 +52,43 @@ static void phrases(const Program *program, const Line *line, Tokens tokens, con
         }
         for (int i = node->from; i < node->to; i++)
             if (own[i]) span(&fixed, tokens, i, i + 1);
-        printf("%d\t%s\t%s\t%s\t%s\n", line->number, fixed.length ? fixed.at : "", parts.length ? parts.at : "",
+        if (print) printf("%d\t%s\t%s\t%s\t%s\n", line->number, fixed.length ? fixed.at : "", parts.length ? parts.at : "",
                level_text(node->word->level), phrase_of(node->word, tokens, own));
         if (!root && !(node->from > 0 && node->to < tokens.length && mark(tokens, node->from - 1, "(") && mark(tokens, node->to, ")")))
             opens[node->from]++, closes[node->to - 1]++;
     }
-    for (int i = 0; i < node->length; i++) phrases(program, line, tokens, node->at[i], opens, closes, false);
+    for (int i = 0; i < node->length; i++) phrases(program, line, tokens, node->at[i], opens, closes, false, print);
+}
+/* the line with its grouping in parentheses, and how many groups it has */
+static const char *grouped(const Program *program, const Line *line, const Node *node, bool print, int *groups) {
+    Tokens tokens = tokens_of(line, line->text);
+    int *opens = take((tokens.length + 1) * sizeof(int)), *closes = take((tokens.length + 1) * sizeof(int));
+    phrases(program, line, tokens, node, opens, closes, true, print);
+    Text said = {0};
+    int copied = 0;
+    *groups = 0;
+    for (int t = 0; t < tokens.length; t++) {
+        add(&said, "%.*s", tokens.at[t].at - copied, line->text + copied);
+        for (int n = 0; n < opens[t]; n++) add(&said, "(");
+        add(&said, "%.*s", tokens.at[t].length, line->text + tokens.at[t].at);
+        for (int n = 0; n < closes[t]; n++) add(&said, ")");
+        copied = tokens.at[t].at + tokens.at[t].length;
+        *groups += opens[t];
+    }
+    return tokens.length ? form("%.*s\t%s", copied, line->text, said.at) : NULL;
+}
+const char *read_as(const Program *program, const Line *line, const Node *node) {
+    int groups;
+    const char *both = node ? grouped(program, line, node, false, &groups) : NULL;
+    return both && groups >= 2 ? strchr(both, '\t') + 1 : NULL;
 }
 static void lines_of(const Program *program, const List *statements) {
     for (size_t i = 0; i < statements->length; i++) {
         const Statement *statement = statements->at[i];
         const Line *line = statement->line;
-        if (line->source == program->top) {
-            Tokens tokens = tokens_of(line, line->text);
-            int *opens = take((tokens.length + 1) * sizeof(int)), *closes = take((tokens.length + 1) * sizeof(int));
-            phrases(program, line, tokens, statement->node, opens, closes, true);
-            Text grouped = {0};
-            int copied = 0;
-            for (int t = 0; t < tokens.length; t++) {
-                add(&grouped, "%.*s", tokens.at[t].at - copied, line->text + copied);
-                for (int n = 0; n < opens[t]; n++) add(&grouped, "(");
-                add(&grouped, "%.*s", tokens.at[t].length, line->text + tokens.at[t].at);
-                for (int n = 0; n < closes[t]; n++) add(&grouped, ")");
-                copied = tokens.at[t].at + tokens.at[t].length;
-            }
-            if (tokens.length) printf("%d\t=\t%.*s\t%s\n", line->number, copied, line->text, grouped.at);
-        }
+        int groups;
+        const char *both = line->source == program->top ? grouped(program, line, statement->node, true, &groups) : NULL;
+        if (both) printf("%d\t=\t%s\n", line->number, both);
         lines_of(program, &statement->block);
         if (statement->node) lines_of(program, &statement->node->block);
     }

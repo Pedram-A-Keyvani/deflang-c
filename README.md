@@ -72,7 +72,33 @@ with its own words, whatever the program loads. A line that wants a word from el
 which: ``cannot read this line without `use lib/math` ``.
 
 The same goes for the words a file is *written* with: a file that defines words says
-`use lib/languages`, and `lib/modifiers`, `statements` or `flags` for `naming`, `cshared` or `[level ...]`.
+`use lib/languages`, and `lib/modifiers`, `statements` or `flags` for `naming`, `cshared` or `[a question]`.
+
+### How a line is grouped
+
+Each word says what it is read as, and a line is split by its loosest word first:
+
+| Read as | Words of deflang-lib |
+|---|---|
+| `[a line]` | `NAME is VALUE`, `for each ITEM in ITEMS`, `ACTION when QUESTION` |
+| `[a step]` | `say`, `give`, `fail with`, `VALUE if QUESTION otherwise OTHER`, `both`, `either`, `not`, text next to text |
+| `[a question]` | `=`, `<`, `contains`, `is between`, `has`, `at`, `rounded` |
+| `[a sum]` | `+`, `-` |
+| `[a product]` | `*`, `/` |
+| a phrase | any word that says none of these: `count of LIST`, and the words a program defines |
+
+So `say count of names + 1 > 2` is `say (((count of names) + 1) > 2)`. Words read as the same
+go from the left (`a - b - c` is `(a - b) - c`), but a word that starts where its part of the
+line starts takes all that follows (`say "total: " total` is `say ("total: " total)`). `[level 4.5]` puts a word
+between these, for a library that needs another place. `deflang words` says what each word is
+read as, and `deflang read` shows each line grouped. When a word is given what it does not take,
+the error shows the grouping too:
+
+```
+shop.def, line 6: `count of ITEMS` does not take a whole number
+    say count of 2 + 1
+    read as: say ((count of 2) + 1)
+```
 
 ### What `use` finds
 

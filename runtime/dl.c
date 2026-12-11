@@ -10,6 +10,7 @@ long dl_live, dl_depth;
 const dl_site *dl_user;
 
 static void flush(void) { if (fflush(stdout)) _exit(1); }
+static bool unfit; /* a word was given what it does not take: how the line was grouped may be why */
 _Noreturn void dl_error(const dl_site *where, const char *format, ...) {
     flush();
     /* a fault in a library's line is the fault of the line of the program that called it */
@@ -17,6 +18,7 @@ _Noreturn void dl_error(const dl_site *where, const char *format, ...) {
     if (where) fprintf(stderr, "%s, line %d: ", where->file, where->line);
     va_list rest; va_start(rest, format); vfprintf(stderr, format, rest); va_end(rest);
     if (where) fprintf(stderr, "\n    %s", where->text);
+    if (unfit && where && where->read) fprintf(stderr, "\n    read as: %s", where->read);
     fputc('\n', stderr);
     _exit(1); /* what is still held is the system's to take back */
 }
@@ -28,6 +30,7 @@ _Noreturn void dl_unfit(const dl_site *where, const char *phrase, int count, con
     char given[200] = "nothing";
     for (int i = 0, used = 0; i < count && used < 150; i++)
         used += snprintf(given + used, sizeof given - used, "%s%s", i ? " and " : "", dl_kind(values[i]));
+    unfit = true;
     dl_error(where, "`%s` does not take %s", phrase, given);
 }
 void *dl_allocate(void *old, size_t count, size_t each) {

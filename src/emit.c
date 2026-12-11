@@ -8,7 +8,7 @@
 #include <stdint.h>
 
 typedef struct { Program *program; Types *types; Instance *instance; Text out, fixed, setup; Line *line; int next, site, texts; bool through; bool calls; /* the line being written calls a def-lang word */
-                 List open; /* the lists that the loops being written hold */ bool ends; /* a rule ends the word */ } Writer;
+                 List open; /* the lists that the loops being written hold */ const Node *root; /* the line's */ bool ends; /* a rule ends the word */ } Writer;
 typedef struct { const char *name; bool owned; Kinds kinds; } Value;
 
 static bool plain(Kinds kinds) { return kinds == INT || kinds == FLOAT || kinds == BOOL; }
@@ -42,7 +42,8 @@ static const char *site(Writer *w) {
     if (w->through) return "where"; /* an error is reported where this word is used */
     int n = w->site++;
     bool library = in_library(w, w->line->file);
-    add(&w->fixed, "static const dl_site site%d = {%s, %d, %s, %d};\n", n, quoted(w->line->file), w->line->number, quoted(w->line->text), library);
+    const char *read = library ? NULL : read_as(w->program, w->line, w->root);
+    add(&w->fixed, "static const dl_site site%d = {%s, %d, %s, %d, %s};\n", n, quoted(w->line->file), w->line->number, quoted(w->line->text), library, read ? quoted(read) : "0");
     return form("&site%d", n);
 }
 static Value fresh(Writer *w, Kinds kinds, const char *value) {
@@ -421,7 +422,7 @@ static Value emit(Writer *w, Node *node, bool ranges) {
 static void block(Writer *w, List *statements, Kinds result) {
     for (size_t i = 0; i < statements->length; i++) {
         Statement *s = statements->at[i];
-        w->line = s->line;
+        w->line = s->line, w->root = s->node;
         w->calls = calls_def(s->node);
         add(&w->out, "{\n");
         Value value = emit(w, s->node, false);

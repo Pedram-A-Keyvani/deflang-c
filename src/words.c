@@ -504,6 +504,11 @@ static const char *escaped(const char *text) {
     return out.at;
 }
 const char *level_text(int level) { return level == LAST_LEVEL ? "" : form("%g", level / 1000.0); }
+/* as the library's flags name it: `a question` for level 2, `level 4.5`, `a phrase` for none */
+static const char *tier_text(int level) {
+    static const char *const names[] = {"a line", "a step", "a question", "a sum", "a product"};
+    return level == LAST_LEVEL ? "a phrase" : level % 1000 || level > 4000 ? form("level %g", level / 1000.0) : names[level / 1000];
+}
 static const char *phrase_of(const Word *word, const Tokens *pattern) {
     Text said = {0};
     for (int t = 0, n; t < pattern->length; t++) add(&said, "%s%s", t ? " " : "", pattern->at[t].kind == WORD && is_slot(pattern->at[t].text, &n) ? word->names[n] : pattern->at[t].text);
@@ -734,7 +739,7 @@ static void set_said(Hook *hook, const Line *line, const char *fact, const char 
         else fail(line, "a statement's line has no fact `%s` that can be set to `%s`", fact, value);
         return;
     }
-    if (!strcmp(fact, "level") && (end == value || *end || !(level >= 0 && level < 1000000))) fail(hook->line, "a level is a number, like `[level 2]`");
+    if (!strcmp(fact, "level") && (end == value || *end || !(level >= 0 && level < 1000000))) fail(hook->line, "a level is a number, like `[level 4.5]`; or say what the word is read as: `[a line]`, `[a step]`, `[a question]`, `[a sum]` or `[a product]`");
     if (!strcmp(fact, "literal")) { /* words in capitals that are part of the phrase */
         if (!adding) hook->word->literal = (List){0};
         char *words = copy(value, strlen(value)), *rest;
@@ -980,14 +985,14 @@ void list_words(Program *program, bool tabbed) {
         if (!sees(&asking, word)) continue;
         const char *clash;
         Word as = as_seen(program->top, word, &clash);
-        const char *level = level_text(as.level);
+        const char *level = tabbed ? level_text(as.level) : tier_text(as.level);
         for (size_t k = 0; k < word->patterns.length; k++) {
             const Line *header = word->headers.at[k];
             const char *phrase = phrase_of(word, word->patterns.at[k]);
             if (tabbed) printf("%s\t%s\t%d\t%s\n", phrase, header->source->path, header->number, level);
             else {
                 const char *slash = strrchr(header->source->path, '/');
-                printf("%-44s %s:%d%s%s\n", phrase, slash ? slash + 1 : header->source->path, header->number, *level ? "  level " : "", level);
+                printf("%-44s %s:%d%s%s\n", phrase, slash ? slash + 1 : header->source->path, header->number, *level ? "  " : "", level);
             }
         }
     }

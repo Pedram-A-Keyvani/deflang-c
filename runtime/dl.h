@@ -28,7 +28,7 @@ typedef __typeof__(((dl_value *)0)->as) dl_payload;
 struct dl_list_object { size_t count, length, room; uint64_t kind; union { dl_payload *same; dl_value *mixed; void *any; } items; dl_text whole; };
 struct dl_table_object { size_t count, length, room, slot_count; dl_text *keys; dl_value *values; uint32_t *slots; size_t last; /* the place of the name found last */ };
 struct dl_span_object { size_t count; int64_t first, last; };
-typedef struct { const char *file; int line; const char *text; int library; } dl_site; /* where an error happened; a library's own line says so */
+typedef struct { const char *file; int line; const char *text; int library; const char *read; } dl_site; /* where an error happened; a library's own line says so; how the line was grouped */
 
 int64_t dl_times(dl_value v, const dl_site *where); /* how many times `repeat` runs */
 extern long dl_live; /* objects made and not yet freed */

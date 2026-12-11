@@ -1,0 +1,6 @@
+// A word given what it does not take: the error shows how the line was grouped.
+use lib/console
+use lib/lists
+use lib/math
+
+say count of 2 + 1
