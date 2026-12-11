@@ -11,6 +11,9 @@ say "a" = "a"
 say "07" = 7
 say 5 between 1 and 10
 say 5 is between 6 and 10
+say 6 is between 6 and 10
+say 10 is between 6 and 10
+say 10.5 is between 6 and 10
 say either 1 > 2 or 3 > 2
 say both 1 < 2 and 3 > 2
 say not 1 > 2
