@@ -9,6 +9,7 @@
  * holds. Each version is kept once for the machine, in ~/.deflang/pkg/ADDRESS@VERSION. Only
  * `new`, `add`, `remove` and `install` fetch anything; compiling never does. */
 #include "deflang.h"
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -89,6 +90,10 @@ static bool git(const char *const *arguments, char *said, size_t room) {
     if (child < 0) fail(NULL, "cannot start git");
     if (!child) {
         if (said) dup2(end[1], 1), close(end[0]), close(end[1]);
+        else { /* what git says is not for the person; what goes wrong still is, on stderr */
+            int nowhere = open("/dev/null", O_WRONLY);
+            if (nowhere >= 0) dup2(nowhere, 1), close(nowhere);
+        }
         setenv("GIT_ALLOW_PROTOCOL", "https:ssh:git:file", 1);
         setenv("GIT_TERMINAL_PROMPT", "0", 1);
         execvp("git", (char *const *)arguments);
