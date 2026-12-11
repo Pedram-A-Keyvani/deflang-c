@@ -306,7 +306,21 @@ the compiler which words a file sees and how its lines are grouped.
 |---|---|
 | `src/` | the compiler: lines, words, reading, working out kinds, writing C |
 | `runtime/` | what every executable carries: values, memory, errors |
-| `tests/` | programs with the output they must give |
+| `tests/` | programs with the output they must give, and a check of every library example |
+
+## Examples are tests
+
+`make check` also runs the `// Example:` lines written over deflang-lib's words. An example
+whose result is one value is run, and must give it:
+
+```
+// Example: sum of [1, 2, 3]
+//          → 6
+```
+
+A result is a number, `True`, `False`, `nothing`, a text in `"double quotes"` (as JSON writes
+it) or `'single quotes'` (letter for letter), a list or a table as JSON writes it, or
+`error: MESSAGE`. A result that says more, like `like 4` or `, when ...`, is only read.
 
 ## Memory safety
 

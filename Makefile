@@ -17,6 +17,7 @@ uninstall:
 check: deflang
 	sh tests/run.sh
 	sh tests/libs.sh
+	python3 tests/examples.py
 
 .PHONY: install uninstall check clean
 
