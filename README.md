@@ -61,7 +61,7 @@ What the compiler itself reads. Every other word of a program, `def` and `say` a
 ## Reading a program
 
 A program is a file of lines. `use` brings in a library: a file of words, in a package the app lists. What the
-words are, and how to write them, is in the [guide](../deflang-sample/GUIDE.md); this is how the compiler reads.
+words are, and how to write them, is in the [guide](../deflang-sample/GUIDE.md), and on one page in the [card](../deflang-sample/CARD.md); this is how the compiler reads.
 
 ### What a file can see
 
