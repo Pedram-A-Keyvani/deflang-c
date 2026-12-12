@@ -1,7 +1,7 @@
 /* `deflang check PROGRAM`: what could be cleaner in the words the program defines itself (not
  * those of its packages). A word is either vocabulary, said again and again, or a step of the job,
  * said once to name what happens; each is short. It reports
- *   - a word nothing uses;
+ *   - a word nothing uses (lines run while compiling count too);
  *   - a word used once that takes many things: a step carrying the state of the job around;
  *   - a phrase of many words;
  *   - lines that come again, in the same order, in two places: a word not written yet.
@@ -53,6 +53,16 @@ static void count_lines(const Program *program, const List *statements) {
         if (statement->node) count_lines(program, &statement->node->block);
     }
 }
+/* the uses in MAIN and in every body that has been read: all of them here, and while compiling
+ * only those the lines came to */
+void count_uses(const Program *program, const Body *main, int *counts) {
+    uses = counts;
+    count_lines(program, &main->lines);
+    for (size_t i = 0; i < program->words.length + program->made.length; i++) {
+        const Word *word = i < program->words.length ? program->words.at[i] : program->made.at[i - program->words.length];
+        if (word->does == DEF && word->body) count_lines(program, &word->body->lines);
+    }
+}
 
 /* ---- lines that come again: each block of def-lang lines is a run of texts */
 typedef struct { List lines; } Run; /* of Line */
@@ -96,12 +106,9 @@ static void repeated(void) {
 
 int check_program(Program *program) {
     Body *main = read_all(program);
-    uses = take((program->words.length + 1) * sizeof *uses);
-    count_lines(program, &main->lines);
-    for (size_t i = 0; i < program->words.length + program->made.length; i++) {
-        const Word *word = i < program->words.length ? program->words.at[i] : program->made.at[i - program->words.length];
-        if (word->does == DEF && word->body) count_lines(program, &word->body->lines);
-    }
+    count_uses(program, main, take((program->words.length + 1) * sizeof *uses));
+    for (size_t i = 0; i < program->words.length; i++)
+        if (((Word *)program->words.at[i])->used_while_compiling) uses[i]++;
     for (size_t i = 0; i < program->words.length; i++) {
         const Word *word = program->words.at[i];
         if ((word->does != DEF && word->does != CCODE) || !own(word->line)) continue;

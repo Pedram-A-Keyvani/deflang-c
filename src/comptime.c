@@ -37,6 +37,7 @@ static void write_file(const char *path, const char *text) {
 
 /* what is said and what is told, with this between them in the cache */
 #define BETWEEN '\035'
+#define USED '\036' /* ends the numbers of the words used */
 
 const char *compile_time(Program *program, const Line *where, List lines, const char *state) {
     List all = {0};
@@ -59,6 +60,19 @@ const char *compile_time(Program *program, const Line *where, List lines, const 
         program->made = (List){0};
         for (size_t i = 0; i < program->words.length; i++) ((Word *)program->words.at[i])->body = NULL;
         const char *c = translate(program);
+        /* the words these lines use, for `deflang check`: their numbers, before what was said */
+        int *uses = take((program->words.length + 1) * sizeof *uses);
+        count_uses(program, read_all(program), uses);
+        Text used = {0};
+        add(&used, "%s", "");
+        for (size_t i = 0; i < program->words.length; i++)
+            if (uses[i]) add(&used, "%zu ", i);
+        add(&used, "%c", USED);
+        for (size_t done = 0; done < strlen(used.at);) {
+            ssize_t wrote = write(pipes[1], used.at + done, strlen(used.at) - done);
+            if (wrote <= 0) _exit(1);
+            done += wrote;
+        }
         unsigned long long hash = hash_of(state, hash_of(c, hash_of(whole_file(form("%s/runtime/dl.c", kernel_home())), hash_of(whole_file(form("%s/runtime/dl.h", kernel_home())), HASH))));
         const char *kept = form("%s/run-%016llx", cache_folder(), hash);
         const char *result = whole_file(kept);
@@ -102,8 +116,16 @@ const char *compile_time(Program *program, const Line *where, List lines, const 
     close(pipes[0]);
     int status;
     if (waitpid(child, &status, 0) != child || !WIFEXITED(status) || WEXITSTATUS(status)) fail(where, "this stopped while running at compile time");
-    char *between = strrchr(got_all.at, BETWEEN);
+    char *said = strchr(got_all.at, USED);
+    if (!said) fail(where, "this stopped while running at compile time");
+    *said++ = 0;
+    for (char *n = got_all.at, *end; *n; n = end) {
+        size_t number = strtoul(n, &end, 10);
+        if (end == n) break;
+        ((Word *)program->words.at[number])->used_while_compiling = true;
+    }
+    char *between = strrchr(said, BETWEEN);
     program->told = between ? between + 1 : "";
     if (between) *between = 0;
-    return got_all.at;
+    return said;
 }

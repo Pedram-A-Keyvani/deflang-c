@@ -3,6 +3,8 @@ use lib/languages
 use lib/forms
 use lib/console
 use lib/math
+use lib/tables
+use lib/kernel as self
 
 // vocabulary: short, and said more than once
 def twice AMOUNT
@@ -23,6 +25,12 @@ def FIRST and SECOND doubled
     sum is FIRST + SECOND
     sum is twice sum
     sum
+
+// said only by a line run while compiling: used all the same
+def the halves of AMOUNT
+    AMOUNT / 2
+
+self["half"] is the halves of 10
 
 say twice 2
 say twice 3

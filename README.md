@@ -116,7 +116,7 @@ its packages', and says:
 
 | Finding | Why |
 |---|---|
-| a word is not used | nothing says it |
+| a word is not used | nothing says it, in the app or in a line run while compiling |
 | a word used once takes more than 2 things | a step carrying state around |
 | a phrase has more than 6 words | hard to say |
 | 2 lines or more come again, in the same order | a word not written yet |

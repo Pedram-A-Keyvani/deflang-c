@@ -69,6 +69,7 @@ typedef struct {
     int number;
     struct Body *body; /* for DEF */
     List headers;  /* of Line: where each phrase is written */
+    bool used_while_compiling; /* by lines run while compiling, which `deflang check` cannot see */
 } Word;
 typedef struct {
     List words;  /* of Word, in the order they are defined */
@@ -159,7 +160,8 @@ Body *read_all(Program *program); /* reads every body; gives the program's own *
 void show_reading(Program *program);
 const char *read_as(const Program *program, const Line *line, const Node *node);
 /* check.c: `deflang check`, what could be cleaner in the program's own words; 1 when there is something */
-int check_program(Program *program); /* the line grouped, when it has two groups or more */
+int check_program(Program *program);
+void count_uses(const Program *program, const struct Body *main, int *uses); /* the line grouped, when it has two groups or more */
 bool is_template(const Word *word); /* takes words as written and speaks of self: read for each use */
 Kinds kinds_of(const Instance *instance, const Node *node);
 bool reaches_def(const List *statements); /* whether the lines, or those below them, call a def-lang word */

@@ -1,5 +1,5 @@
-check-words.def:12: `thrice AMOUNT` is not used
-check-words.def:16: `the doubled total of FIRST and SECOND and THIRD` has 9 words: a shorter phrase is easier to say
-check-words.def:16: `the doubled total of FIRST and SECOND and THIRD` is used once and takes 3 things: give it one table of them, or let it do less
-check-words.def:17: these 2 lines come again at check-words.def:23 (`sum is FIRST + SECOND` ...): a word could say them once
+check-words.def:14: `thrice AMOUNT` is not used
+check-words.def:18: `the doubled total of FIRST and SECOND and THIRD` has 9 words: a shorter phrase is easier to say
+check-words.def:18: `the doubled total of FIRST and SECOND and THIRD` is used once and takes 3 things: give it one table of them, or let it do less
+check-words.def:19: these 2 lines come again at check-words.def:25 (`sum is FIRST + SECOND` ...): a word could say them once
 4 findings
