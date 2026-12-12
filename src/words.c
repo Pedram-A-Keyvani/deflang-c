@@ -585,6 +585,19 @@ static void change(Program *program, Source *source, Word *word, const char *fie
     }
 }
 /* what the kernel does with a word's places: each must have them all */
+/* Brackets and commas group a line, and `:` puts a loop's lines after it, so no phrase has them. */
+static void marks_right(const Word *word, Line *line) {
+    for (size_t k = 0; k < word->patterns.length; k++) {
+        const Tokens *pattern = word->patterns.at[k];
+        for (int t = 0; t < pattern->length; t++) {
+            const Token *token = &pattern->at[t];
+            if (token->kind == STRING) continue;
+            if (strchr("()[],", token->text[0]) && !token->text[1]) fail(line, "`%s` is not part of a phrase: brackets and commas group a line", token->text);
+            bool loop = word->does == EACH || word->does == REPEAT || word->does == WHILE;
+            if (!strcmp(token->text, ":") && !loop) fail(line, "`:` is not part of a phrase: it puts a loop's lines after it");
+        }
+    }
+}
 static void takes_right(const Word *word, Line *line) {
     static const char *const SHAPE[] = {[SET] = "NAME is VALUE", [CHOOSE] = "VALUE if QUESTION otherwise OTHER", [EACH] = "for each ITEM in ITEMS, and BODY after a colon",
                                         [REPEAT] = "repeat COUNT times, and BODY after a colon", [WHILE] = "repeat while QUESTION, and BODY after a colon", [RULE] = "ACTION when QUESTION"};
@@ -955,6 +968,7 @@ static Source *load_file(Loading *loading, const char *path, bool is_program) {
         }
         add_pattern(word, line, rest);
         takes_right(word, line);
+        marks_right(word, line);
         push(&word->headers, line);
         word->line = line;
         bool body = word->reads != BODY_NONE;

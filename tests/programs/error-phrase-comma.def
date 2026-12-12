@@ -1,0 +1,7 @@
+use lib/languages
+use lib/console
+
+def the pair A, B
+    A
+
+say the pair 1, 2

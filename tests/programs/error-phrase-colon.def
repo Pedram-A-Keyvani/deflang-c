@@ -1,0 +1,7 @@
+use lib/languages
+use lib/console
+
+def ask: QUESTION
+    QUESTION
+
+say ask: 1

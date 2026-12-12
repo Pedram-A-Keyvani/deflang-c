@@ -1,0 +1,2 @@
+error-phrase-colon.def, line 4: `:` is not part of a phrase: it puts a loop's lines after it
+    def ask: QUESTION

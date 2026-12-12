@@ -87,7 +87,8 @@ Each word says what it is read as, and a line is split by its loosest word first
 | `[a product]` | `*`, `/` |
 | a phrase | any word that says none of these: `count of LIST`, and the words a program defines |
 
-So `say count of names + 1 > 2` is `say (((count of names) + 1) > 2)`. Words read as the same
+So `say count of names + 1 > 2` is `say (((count of names) + 1) > 2)`. Brackets and commas group a line,
+so no phrase has `(`, `)`, `[`, `]` or `,`; nor `:`, which puts a loop's lines after it (only the kernel's loops have it). Words read as the same
 go from the left (`a - b - c` is `(a - b) - c`), but a word that starts where its part of the
 line starts takes all that follows (`say "total: " total` is `say ("total: " total)`). `[level 4.5]` puts a word
 between these, for a library that needs another place. `deflang words` says what each word is
