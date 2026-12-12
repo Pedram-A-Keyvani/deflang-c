@@ -1,6 +1,8 @@
+use views/word
+use views/tight
 use lib/kernel as self
 use lib/forms
 use lib/tables
-use lib/math
+use lib/logic
 
-self["words"]["A + B"]["level"] is self["words"]["A * B"]["level"] + 1
+self["words"]["NAME named"]["naming"] is false

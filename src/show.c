@@ -1,6 +1,6 @@
 /* `deflang read FILE`: how each line of the file is read, for a tool to show.
  *   LINE \t = \t TEXT \t TEXT with the grouping in parentheses
- *   LINE \t OWN \t PARTS \t LEVEL \t PHRASE      (one for each word of the line)
+ *   LINE \t OWN \t PARTS \t PHRASE      (one for each word of the line)
  * OWN are the word's own words and PARTS what fills it, each `from-to` columns of TEXT. */
 #include "deflang.h"
 #include <stdio.h>
@@ -52,8 +52,7 @@ static void phrases(const Program *program, const Line *line, Tokens tokens, con
         }
         for (int i = node->from; i < node->to; i++)
             if (own[i]) span(&fixed, tokens, i, i + 1);
-        if (print) printf("%d\t%s\t%s\t%s\t%s\n", line->number, fixed.length ? fixed.at : "", parts.length ? parts.at : "",
-               level_text(node->word->level), phrase_of(node->word, tokens, own));
+        if (print) printf("%d\t%s\t%s\t%s\n", line->number, fixed.length ? fixed.at : "", parts.length ? parts.at : "", phrase_of(node->word, tokens, own));
         if (!root && !(node->from > 0 && node->to < tokens.length && mark(tokens, node->from - 1, "(") && mark(tokens, node->to, ")")))
             opens[node->from]++, closes[node->to - 1]++;
     }

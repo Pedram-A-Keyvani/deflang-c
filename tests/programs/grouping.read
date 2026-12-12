@@ -1,14 +1,14 @@
-6	2-4	0-1,5-6	0	NAME is VALUE
+6	2-4	0-1,5-6	NAME is VALUE
 6	=	x is 5	x is 5
-7	2-4	0-1,5-6	0	NAME is VALUE
+7	2-4	0-1,5-6	NAME is VALUE
 7	=	y is 2	y is 2
-8	0-3	4-24	1	say VALUE
-8	4-8,15-18	9-14,19-24	1	both QUESTION and OTHER
-8	11-12	9-10,13-14	2	A > B
-8	21-22	19-20,23-24	2	A < B
+8	0-3	4-24	say VALUE
+8	4-8,15-18	9-14,19-24	both QUESTION and OTHER
+8	11-12	9-10,13-14	A > B
+8	21-22	19-20,23-24	A < B
 8	=	say both x > 3 and y < 5	say (both (x > 3) and (y < 5))
-9	0-3	4-19	1	say VALUE
-9	6-7	4-5,8-19	3	A + B
-9	10-11	8-9,12-19	4	A * B
-9	15-16	13-14,17-18	3	A - B
+9	0-3	4-19	say VALUE
+9	6-7	4-5,8-19	A + B
+9	10-11	8-9,12-19	A * B
+9	15-16	13-14,17-18	A - B
 9	=	say 2 + 3 * (x - 1)	say (2 + (3 * (x - 1)))

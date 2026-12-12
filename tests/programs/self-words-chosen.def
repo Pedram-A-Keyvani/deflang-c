@@ -1,12 +1,15 @@
 // Changing it in this file chooses.
+use views/word
 use views/tight
 use views/tighter
 use lib/kernel as self
 use lib/forms
 use lib/tables
-use lib/math
+use lib/logic
 use lib/console
 
-self["words"]["A + B"]["level"] is self["words"]["A * B"]["level"] - 1
+self["words"]["NAME named"]["naming"] is true
 
-say 1 + 2 * 3
+x is 1
+x named
+say x

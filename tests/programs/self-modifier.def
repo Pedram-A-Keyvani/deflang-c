@@ -1,20 +1,24 @@
 use lib/languages
-use lib/flags
+use lib/modifiers
 use lib/forms
 use lib/console
 use lib/tables
-use lib/math
+use lib/joined
 use lib/kernel as self
 
 // a modifier written in def-lang: it changes what is being made, while compiling
 def alongside (A0 as written)
-    A0["level"] is self["last word"]["level"]
+    A0["naming"] is self["last word"]["naming"]
 
-def[level 4] A0 minus A1
-    A0 - A1
+naming def NAME named
+    NAME
 
-// on the level of minus, so a line is read from the left; without alongside this says 5
-alongside def A0 plus A1
-    A0 + A1
+// names what it gives, as the word before it does; without alongside the last line is not a step
+alongside def NAME shouted
+    NAME "!"
 
-say 10 minus 2 plus 3
+x is 0
+x named
+say x
+x shouted
+say x

@@ -1,8 +1,11 @@
 // A change to a borrowed word reaches the files that use the one that made it.
+use views/word
 use views/tight
 use views/usual
-use lib/math
+use lib/forms
 use lib/console
 
-say 1 + 2 * 3
+x is 1
+x named
+say x
 say usual

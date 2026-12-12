@@ -1,7 +1,9 @@
 // Two used files change one word differently.
+use views/word
 use views/tight
 use views/tighter
-use lib/math
+use lib/forms
 use lib/console
 
-say 1 + 2 * 3
+x is 1
+x named

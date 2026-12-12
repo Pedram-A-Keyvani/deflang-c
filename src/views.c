@@ -141,13 +141,9 @@ void self_wrote(Source *file, const char *given, const char *told) {
 }
 
 /* ---- changes to words reach one step too: they are kept by the file that made them */
-int fact_of(const Word *word, Fact fact) {
-    return fact == FACT_LEVEL ? word->level : fact == FACT_NAMING ? word->naming : fact == FACT_LEFTWARD ? word->leftward : word->blocks;
-}
+int fact_of(const Word *word, Fact fact) { return fact == FACT_NAMING ? word->naming : word->blocks; }
 static void set(Word *word, Fact fact, int value) {
-    if (fact == FACT_LEVEL) word->level = value;
-    else if (fact == FACT_NAMING) word->naming = value;
-    else if (fact == FACT_LEFTWARD) word->leftward = value;
+    if (fact == FACT_NAMING) word->naming = value;
     else word->blocks = value;
 }
 Word as_seen(const Source *source, const Word *word, const char **clash) {
@@ -171,21 +167,4 @@ Word as_seen(const Source *source, const Word *word, const char **clash) {
     for (int f = 0; f < FACTS; f++)
         if (clashed[f]) *clash = clashed[f];
     return as;
-}
-const List *words_seen(Program *program, Source *source) {
-    bool changed = source->changes.length;
-    for (size_t u = 0; u < source->uses.length; u++) changed |= ((Source *)source->uses.at[u])->changes.length > 0;
-    if (!changed) return NULL;
-    if (source->built == program->version) return &source->order;
-    source->order = (List){0};
-    for (size_t i = 0; i < program->words.length; i++) {
-        Seen *seen = take(sizeof *seen);
-        seen->word = program->words.at[i];
-        seen->as = as_seen(source, seen->word, &seen->clash);
-        push(&source->order, seen);
-        for (size_t at = source->order.length - 1; at && ((Seen *)source->order.at[at - 1])->as.level > seen->as.level; at--)
-            source->order.at[at] = source->order.at[at - 1], source->order.at[at - 1] = seen;
-    }
-    source->built = program->version;
-    return &source->order;
 }

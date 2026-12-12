@@ -1,6 +1,5 @@
 // A def-lang word that calls no other is one function for any kinds it is given.
 use lib/languages
-use lib/flags
 use lib/forms
 use lib/console
 use lib/joined
@@ -8,7 +7,7 @@ use lib/comparison
 use lib/math
 use lib/kinds
 
-def[level 2] THING described
+def THING described
     shown is "a number: " THING
     THING is a text ?
         shown is "a text: " THING

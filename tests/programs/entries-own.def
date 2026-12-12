@@ -7,10 +7,9 @@ language describe
     hook define
         self->word->does = DEF;
         self->word->reads = BODY_WORDS;
-        self->word->leftward = true;
 modifier alongside
     hook define
-        if (self->before) self->word->level = self->before->level;
+        if (self->before) self->word->naming = self->before->naming;
 flag foreach
     words foreach NAME of VALUES
     hook define

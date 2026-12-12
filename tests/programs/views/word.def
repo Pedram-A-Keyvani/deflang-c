@@ -1,0 +1,5 @@
+use lib/languages
+
+// what a name is called: as a step, the name gets it
+def NAME named
+    NAME

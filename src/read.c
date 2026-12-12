@@ -1,12 +1,11 @@
-/* Reading a line: the word of the lowest level that fits splits it, and its arguments are
- * read the same way. On one level the line reads from the left, and a phrase that starts with
- * a word takes all that follows it. A name the body sets is that variable. */
+/* Reading a line: every way the words could group it is listed, and the one way that gives each
+ * word what it takes, in the shape its words have, is the reading. A name the body sets is that variable. */
 #include "deflang.h"
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct { Program *program; Scope *scope; Line *line; Tokens tokens; Node **memo; char *done; long steps; } Reading;
+typedef struct Reading { Program *program; Scope *scope; Line *line; Tokens tokens; List **memo; char *done; long steps; } Reading;
 
 static int made; /* nodes, so far */
 int node_count(void) { return made; }
@@ -182,149 +181,443 @@ static Word *made_for(Reading *r, Word *word, Node **arguments) {
     return made;
 }
 
-/* matches pattern[p..] against tokens[t..to); `split` is where its first fixed word fell */
-static bool match(Reading *r, Word *word, Tokens *pattern, int p, int t, int to, Node **arguments, int *split) {
-    if (p == pattern->length) return t == to;
-    if (t >= to) return false;
-    if (++r->steps > 2000000) fail(r->line, "the line is too tangled to read; add parentheses");
-    Token wanted = pattern->at[p], found = r->tokens.at[t];
+/* ---- Reading a part of a line: every grouping of it is listed, and the one that fits is kept.
+ * A grouping fits when each place gets what it takes and the words keep their shape:
+ *  - a truth goes where a question is asked or to a step, unless it is one word or in brackets;
+ *  - a choice (`if ... otherwise`) takes whole sides, and `both`, `either` and `not` whole questions;
+ *  - a sign (`+ - * /`, or a comparison) joins whole phrases: `* /` before `+ -`, from the left;
+ *  - a phrase that starts with a word takes all that follows it; one with places at both ends
+ *    reads from the left; a word said to go `inside` others goes inside them;
+ *  - a comma closes all that came before it, as far as it can.
+ * One grouping left is the reading; two are an error that shows both. */
+typedef struct Alt Alt;
+struct Alt {
+    What what;
+    const char *text;   /* a literal or a name, as written */
+    Word *word;         /* the word, for a phrase */
+    bool naming;
+    Alt *at[8];
+    List items;         /* of Alt: a list's */
+    Node *made;         /* NAME[K]..., read as it stands */
+    int from, to, split;
+    const char *canon, *pretty;
+    Kinds gives;
+    bool step, paren, join, open_left, open_right;
+    char role, sign;    /* role: 'c' a choice, 'l' both/either/not, 's' a sign or comparison, 'q' a question, 'p' another phrase, 'o' a step or the kernel's */
+};
+#define MOST_READINGS 96
+static List *readings(Reading *r, int from, int to);
+static Node *built(Reading *r, Alt *alt);
+
+static const char *span_text(const Reading *r, int from, int to) {
+    Text out = {0};
+    for (int i = from; i < to; i++) add(&out, "%s%s", i > from ? " " : "", r->tokens.at[i].kind == STRING ? form("\"%s\"", r->tokens.at[i].text) : r->tokens.at[i].text);
+    return out.at ? out.at : "";
+}
+static void keep(Reading *r, List *list, Alt *alt) {
+    for (size_t i = 0; i < list->length; i++) {
+        Alt *had = list->at[i];
+        if (strcmp(had->canon, alt->canon)) continue;
+        /* the same grouping but for how text next to text nests: as before, a phrase that starts
+         * here takes all that follows, else the last word splits */
+        long a = alt->split == alt->from ? 1L << 40 : alt->split, b = had->split == had->from ? 1L << 40 : had->split;
+        if (a > b) list->at[i] = alt;
+        return;
+    }
+    if (list->length == MOST_READINGS) fail(r->line, "the line is too tangled to read: add brackets or a comma");
+    push(list, alt);
+}
+static char sign_of(const Word *word) {
+    const Tokens *p = word->patterns.at[0];
     int n;
-    if (!is_slot(wanted.text, &n)) {
-        if (!is(found, wanted.text)) return false;
-        if (*split < 0) *split = t;
-        return match(r, word, pattern, p + 1, t + 1, to, arguments, split);
-    }
-    if (word->written & 1u << n) {
-        if (found.kind != WORD) return false;
-        arguments[n] = node(STRING_VALUE, found.text, 0);
-        arguments[n]->from = t, arguments[n]->to = t + 1;
-        return match(r, word, pattern, p + 1, t + 1, to, arguments, split);
-    }
-    if (wanted.kind == STRING) {
-        if (found.kind != STRING) return false;
-        arguments[n] = node(STRING_VALUE, found.text, 0);
-        arguments[n]->from = t, arguments[n]->to = t + 1;
-        if (*split < 0) *split = t;
-        return match(r, word, pattern, p + 1, t + 1, to, arguments, split);
-    }
-    bool name = n == 0 && word->naming;
-    if (name) {
-        if (found.kind != WORD) return false;
-        int variable = variable_of(r, found.text);
-        if (variable < 0) return false;
-        arguments[n] = node(VARIABLE, found.text, 0);
-        arguments[n]->variable = variable;
-        arguments[n]->from = t, arguments[n]->to = t + 1;
-        return match(r, word, pattern, p + 1, t + 1, to, arguments, split);
-    }
-    if (p + 1 == pattern->length) return (arguments[n] = expression(r, t, to)) != NULL;
-    Token next = pattern->at[p + 1];
-    /* a phrase that begins with an argument groups from the left: a - b - c */
-    bool from_right = p == 0 && word->leftward;
-    for (int k = 1; k < to - t; k++) {
-        int at = from_right ? to - k : t + k;
-        bool fits = next.kind == STRING && is_slot(next.text, NULL) ? r->tokens.at[at].kind == STRING
-                    : is_slot(next.text, NULL) || is(r->tokens.at[at], next.text);
-        if (!fits || !balanced(r, t, at)) continue;
-        int before = *split;
-        if ((arguments[n] = expression(r, t, at)) && match(r, word, pattern, p + 1, at, to, arguments, split)) return true;
-        *split = before;
+    if (word->does != CCODE || p->length != 3 || !is_slot(p->at[0].text, &n) || !is_slot(p->at[2].text, &n)) return 0;
+    const char *s = p->at[1].text;
+    return !strcmp(s, "+") || !strcmp(s, "-") ? '+' : !strcmp(s, "*") || !strcmp(s, "/") ? '*' : 0;
+}
+static bool symbol(const Word *word) {
+    for (size_t k = 0; k < word->patterns.length; k++) {
+        const Tokens *p = word->patterns.at[k];
+        int n;
+        if (p->length == 3 && is_slot(p->at[0].text, &n) && is_slot(p->at[2].text, &n) && !isalpha((unsigned char)p->at[1].text[0])) return true;
     }
     return false;
 }
+static bool joins(const Word *word) {
+    for (size_t k = 0; k < word->patterns.length; k++) {
+        const Tokens *p = word->patterns.at[k];
+        for (int t = 0; t < p->length; t++)
+            if (p->at[t].kind == STRING) return true;
+    }
+    return false;
+}
+static bool logic(const Word *word) { return word->answers == ASKS_AND || word->answers == ASKS_OR || word->answers == ASKS_NOT; }
+/* what a C word's place takes: a sign's numbers, and a truth only where a question is asked */
+static Kinds place_takes(const Word *word, const char *given, bool step) {
+    Kinds k = takes(given);
+    if (k & LIST) k |= RANGE;
+    if (strcmp(given, "value")) return k;
+    k |= RANGE;
+    if (logic(word)) return BOOL;
+    if (sign_of(word)) return INT | FLOAT;
+    return step || word->answers == ASKS_KIND ? k : k & ~BOOL;
+}
+/* a truth fills a place that does not ask for one when it is one word, or in brackets */
+static bool plain_truth(const Alt *alt) { return alt->paren || alt->to - alt->from == 1; }
+/* when no reading fits a line, it is read again: 1 lets any kind into a place, and running checks it
+ * with its own message; 2 lets a step into a place, and the line fails saying where steps go */
+static int loose;
+static bool given_fits(Kinds given, Kinds wanted, const Alt *alt) {
+    if (loose == 1 || (loose == 2 && alt->step) || (given & wanted)) return true;
+    return (given & BOOL) && plain_truth(alt) && (wanted & ~BOOL & ANY);
+}
+/* what the word gives with these, or false when they do not fit it */
+static bool fits(Word *word, Alt **args, const bool *special, Alt *out) {
+    int n = word->takes;
+    bool loop = word->does == EACH || word->does == REPEAT || word->does == WHILE;
+    for (int i = 0; i < n; i++)
+        if (loose != 2 && args[i] && args[i]->step && !(word->does == RULE && i == 0) && !(loop && i == n - 1)) return false;
+    switch (word->does) {
+    case SET: case EACH: out->step = true; return special[0];
+    case REPEAT: out->step = true; return true;
+    case WHILE: out->step = true; return (args[0]->gives & BOOL) != 0;
+    case RULE: out->step = true; return (args[1]->gives & BOOL) != 0;
+    case CHOOSE: out->gives = args[0]->gives | args[2]->gives; return (args[1]->gives & BOOL) != 0;
+    case DEF:
+        for (int i = 0; i < n; i++)
+            if (args[i] && !special[i] && !given_fits(args[i]->gives, (ANY | RANGE) & ~BOOL, args[i])) return false;
+        out->gives = ANY;
+        return true;
+    case CCODE: {
+        bool step = false, any = false;
+        for (size_t v = 0; v < word->versions.length; v++) step |= ((Version *)word->versions.at[v])->gives == NULL;
+        for (size_t v = 0; v < word->versions.length; v++) {
+            const Version *version = word->versions.at[v];
+            bool can = true;
+            for (int i = 0; i < n && can; i++)
+                if (args[i] && !special[i] && !given_fits(args[i]->gives, place_takes(word, version->given[i], step), args[i])) can = false;
+            if (!can) continue;
+            any = true;
+            if (version->gives) out->gives |= gives(version);
+        }
+        if (word->answers != ASKS_NOTHING && !word->adds) out->gives |= BOOL;
+        out->step = any && !out->gives;
+        return any;
+    }
+    }
+    return false;
+}
+static char role_of(const Word *word, const Alt *made) {
+    if (word->does == CHOOSE) return 'c';
+    if (logic(word)) return 'l';
+    if (symbol(word)) return 's';
+    if (made->step || (word->does != DEF && word->does != CCODE) || joins(word)) return 'o';
+    return word->does == CCODE && made->gives == BOOL ? 'q' : 'p';
+}
+/* whether `word`'s phrase has the fixed word `name` */
+static bool has_word(const Word *word, const char *name) {
+    int n;
+    for (size_t k = 0; k < word->patterns.length; k++) {
+        const Tokens *p = word->patterns.at[k];
+        for (int t = 0; t < p->length; t++)
+            if (!is_slot(p->at[t].text, &n) && !strcmp(p->at[t].text, name)) return true;
+    }
+    return false;
+}
+/* whether `word` is said to go inside phrases with a word of `host` */
+static bool goes_inside(const Word *word, const Word *host) {
+    for (size_t k = 0; k < word->inside.length; k++)
+        if (has_word(host, word->inside.at[k])) return true;
+    return false;
+}
+/* the shape of the words: see the top of this part */
+static bool shaped(const Reading *r, const Word *word, const Tokens *pattern, Alt **args, char role) {
+    int first = -1, last = -1, n;
+    if (pattern->at[0].kind != STRING && is_slot(pattern->at[0].text, &n)) first = n;
+    if (pattern->at[pattern->length - 1].kind != STRING && is_slot(pattern->at[pattern->length - 1].text, &n)) last = n;
+    bool phrase = role == 'p' || role == 'q';
+    char sign = sign_of(word);
+    for (int i = 0; i < word->takes; i++) {
+        const Alt *a = args[i];
+        if (!a || a->paren || !a->word) continue;
+        if (a->role == 'c' && !(word->does == SET || word->does == RULE || (word->does == CHOOSE && i == 2) || role == 'o' || role == 'l')) return false;
+        if (a->role == 'l' && (phrase || role == 's')) return false;
+        if (role == 'p' && a->role == 's' && (i == first || i == last)) return false;
+        if (sign && ((sign == '*' && i == 0 && a->sign == '+') || (i == 1 && a->sign && (sign == '*' || a->sign == '+')))) return false;
+        if (goes_inside(a->word, word)) continue;
+        if (phrase && i == first && a->role == 'p' && a->open_right && !a->open_left) return false;
+        if (phrase && first >= 0 && last >= 0 && first != last && i == last && (a->role == 'p' || a->role == 'q') && a->open_left && a->open_right) return false;
+        for (int t = a->from, depth = 0; t < a->to; t++) { /* the words it goes inside stay out of its places */
+            depth += step(r->tokens.at[t]);
+            for (size_t k = 0; !depth && r->tokens.at[t].kind == WORD && k < word->inside.length; k++)
+                if (!strcmp(r->tokens.at[t].text, word->inside.at[k])) return false;
+        }
+    }
+    return true;
+}
 
-/* the lowest level with a word that fits; `without` words are left off the pattern's end */
-static Node *phrase(Reading *r, int from, int to, bool block) {
-    const List *words = &r->program->words, *seen = words_seen(r->program, r->line->source);
-    if (seen) words = seen;
-#define AS(i) (seen ? &((Seen *)seen->at[i])->as : (Word *)words->at[i])
-    for (size_t i = 0; i < words->length;) {
-        int level = AS(i)->level;
-        long best = -1;
-        Node *chosen = NULL;
-        Word *winner = NULL, *rival = NULL; /* another file's word that fits just as well */
-        for (; i < words->length && AS(i)->level == level; i++) {
-            Word *as = AS(i), *word = seen ? ((Seen *)seen->at[i])->word : as;
-            if ((block && !as->blocks) || !sees(r->line, word)) continue;
-            for (size_t k = 0; k < word->patterns.length; k++) {
-                Tokens pattern = *(Tokens *)word->patterns.at[k];
-                if (block) pattern.length -= 2; /* for each x in y : body, with the body below */
-                if (pattern.length <= 0) continue;
-                Node *arguments[8] = {0};
-                int split = -1;
-                if (!match(r, as, &pattern, 0, from, to, arguments, &split)) continue;
-                /* a phrase that starts here takes all that follows; else the last word splits,
-                 * so the line reads from the left. At one place, the longer phrase. */
-                int fixed = 0;
-                for (int t = 0, n; t < pattern.length; t++) fixed += !is_slot(pattern.at[t].text, &n);
-                long rank = (split < 0 ? 0 : split == from ? 1000000 : split + 1) * 100L + fixed;
-                if (rank < best) continue;
-                if (rank == best) {
-                    if (winner && strcmp(word->line->file, winner->line->file)) rival = word;
-                    continue;
+/* every way pattern[p..] covers tokens[t..to): where each place is; `group` ends a first place that a comma closed */
+typedef struct { int from[8], to[8]; bool special[8]; int split; } Places;
+static void places_of(Reading *r, Word *word, const Tokens *pattern, int p, int t, int to, int group, Places *s, List *found) {
+    if (++r->steps > 4000000) fail(r->line, "the line is too tangled to read: add brackets or a comma");
+    if (p == pattern->length) {
+        if (t == to) { Places *copy = take(sizeof *copy); *copy = *s; push(found, copy); }
+        return;
+    }
+    if (t >= to) return;
+    Token wanted = pattern->at[p], here = r->tokens.at[t];
+    int n;
+    if (!is_slot(wanted.text, &n)) {
+        if (!is(here, wanted.text)) return;
+        int split = s->split;
+        if (split < 0) s->split = t;
+        places_of(r, word, pattern, p + 1, t + 1, to, -1, s, found);
+        s->split = split;
+        return;
+    }
+    if (p == 0 && group >= 0) { /* NAME, ...: the place before the comma */
+        s->from[n] = t, s->to[n] = group, s->special[n] = false;
+        places_of(r, word, pattern, p + 1, group + 1, to, -1, s, found);
+        return;
+    }
+    bool one = (word->written & 1u << n) || wanted.kind == STRING || (n == 0 && (word->naming || word->does == SET || word->does == EACH));
+    if (one) {
+        if (wanted.kind == STRING ? here.kind != STRING : here.kind != WORD) return;
+        if (n == 0 && (word->naming || word->does == SET || word->does == EACH) && variable_of(r, here.text) < 0) return;
+        s->from[n] = t, s->to[n] = t + 1, s->special[n] = wanted.kind != STRING;
+        int split = s->split;
+        if (wanted.kind == STRING && split < 0) s->split = t;
+        places_of(r, word, pattern, p + 1, t + 1, to, -1, s, found);
+        s->split = split;
+        return;
+    }
+    s->special[n] = false;
+    if (p + 1 == pattern->length) {
+        if (balanced(r, t, to)) s->from[n] = t, s->to[n] = to, places_of(r, word, pattern, p + 1, to, to, -1, s, found);
+        return;
+    }
+    for (int k = t + 1; k < to; k++) {
+        if (!balanced(r, t, k)) continue;
+        s->from[n] = t, s->to[n] = k;
+        places_of(r, word, pattern, p + 1, k, to, -1, s, found);
+    }
+}
+static Alt *simple_alt(Reading *r, int from, int to, What what, Kinds gives) {
+    Alt *alt = take(sizeof *alt);
+    alt->what = what, alt->from = from, alt->to = to, alt->split = -1, alt->gives = gives;
+    alt->text = r->tokens.at[from].text;
+    alt->canon = alt->pretty = span_text(r, from, to);
+    return alt;
+}
+/* the groupings of tokens[from..to) by the words of the line (only those with lines below, for `block`) */
+static void phrases(Reading *r, int from, int to, bool block, int group, List *out) {
+    const List *words = &r->program->words;
+    for (size_t i = 0; i < words->length; i++) {
+        Word *word = words->at[i];
+        const char *clash;
+        Word as = as_seen(r->line->source, word, &clash);
+        if ((block && !as.blocks) || !sees(r->line, word)) continue;
+        Word shape = *word;
+        shape.naming = as.naming;
+        for (size_t k = 0; k < word->patterns.length; k++) {
+            Tokens pattern = *(Tokens *)word->patterns.at[k];
+            if (block) pattern.length -= 2; /* for each x in y : body, with the body below */
+            if (pattern.length <= 0) continue;
+            int n0;
+            if (group >= 0 && !(pattern.at[0].kind != STRING && is_slot(pattern.at[0].text, &n0))) continue;
+            List found = {0};
+            Places s = {.split = -1};
+            places_of(r, &shape, &pattern, 0, from, to, group, &s, &found);
+            for (size_t f = 0; f < found.length; f++) {
+                Places *at = found.at[f];
+                int n = word->takes;
+                List *each[8] = {0};
+                bool empty = false;
+                for (int a = 0; a < n && !empty; a++) {
+                    if (block && a == n - 1) continue; /* the lines below */
+                    if (at->special[a]) { /* a name, or a word taken as written */
+                        Alt *one = simple_alt(r, at->from[a], at->to[a], word->written & 1u << a ? STRING_VALUE : VARIABLE, word->written & 1u << a ? TEXT : ANY);
+                        each[a] = take(sizeof(List));
+                        push(each[a], one);
+                        continue;
+                    }
+                    if (a == 0 && group >= 0) { /* closed by the comma: as in brackets */
+                        List *inner = readings(r, at->from[a], at->to[a]);
+                        each[a] = take(sizeof(List));
+                        for (size_t q = 0; q < inner->length; q++) {
+                            Alt *closed = take(sizeof *closed);
+                            *closed = *(Alt *)inner->at[q];
+                            closed->paren = true;
+                            closed->pretty = form("(%s)", closed->pretty);
+                            push(each[a], closed);
+                        }
+                    } else each[a] = readings(r, at->from[a], at->to[a]);
+                    empty = !each[a]->length;
                 }
-                if (seen && ((Seen *)seen->at[i])->clash)
-                    fail(r->line, "%s change a word of this line differently (%s:%d): change it in this file to choose", ((Seen *)seen->at[i])->clash, strrchr(word->line->file, '/') ? strrchr(word->line->file, '/') + 1 : word->line->file, word->line->number);
-                winner = word, rival = NULL;
-                What what = word->does == SET ? ASSIGN : word->does == CHOOSE ? PICK : word->does == EACH ? LOOP : word->does == REPEAT ? TIMES : word->does == WHILE ? WHILE_LOOP : word->does == RULE ? RULE_LINE : CALL;
-                chosen = node(what, NULL, word->takes);
-                chosen->word = word->written ? made_for(r, word, arguments) : word;
-                chosen->naming = as->naming;
-                memcpy(chosen->at, arguments, word->takes * sizeof *arguments);
-                best = rank;
+                if (empty) continue;
+                int pick[8] = {0};
+                for (long combos = 0;; combos++) {
+                    if (combos > 100000) fail(r->line, "the line is too tangled to read: add brackets or a comma");
+                    Alt *args[8] = {0};
+                    for (int a = 0; a < n; a++) args[a] = each[a] ? each[a]->at[pick[a]] : NULL;
+                    Alt made = {0};
+                    if (fits(&shape, args, at->special, &made)) {
+                        char role = role_of(word, &made);
+                        if (shaped(r, word, &pattern, args, role)) {
+                            Text canon = {0}, pretty = {0};
+                            bool join = joins(word);
+                            add(&canon, join ? "J{" : "w%d{", word->number);
+                            int slot, written = 0;
+                            for (int t = 0; t < pattern.length; t++) {
+                                if (!is_slot(pattern.at[t].text, &slot)) { add(&pretty, "%s%s", pretty.length ? " " : "", pattern.at[t].text); continue; }
+                                Alt *arg = args[slot];
+                                if (!arg) continue;
+                                const char *c = arg->canon;
+                                if (join && arg->join && !arg->paren) c = form("%.*s", (int)strlen(c) - 3, c + 2);
+                                add(&canon, "%s%s", written++ ? "," : "", c);
+                                add(&pretty, "%s%s", pretty.length ? " " : "", arg->word && !arg->paren ? form("(%s)", arg->pretty) : arg->pretty);
+                            }
+                            add(&canon, "}");
+                            Alt *alt = take(sizeof *alt);
+                            *alt = made;
+                            alt->what = word->does == SET ? ASSIGN : word->does == CHOOSE ? PICK : word->does == EACH ? LOOP : word->does == REPEAT ? TIMES : word->does == WHILE ? WHILE_LOOP : word->does == RULE ? RULE_LINE : CALL;
+                            alt->word = word, alt->naming = as.naming, alt->from = from, alt->to = to, alt->split = at->split;
+                            memcpy(alt->at, args, sizeof args);
+                            alt->canon = canon.at, alt->pretty = pretty.at, alt->join = join, alt->role = role, alt->sign = sign_of(word);
+                            alt->open_left = pattern.at[0].kind != STRING && is_slot(pattern.at[0].text, &slot);
+                            alt->open_right = pattern.at[pattern.length - 1].kind != STRING && is_slot(pattern.at[pattern.length - 1].text, &slot);
+                            keep(r, out, alt);
+                        }
+                    }
+                    int a = 0;
+                    while (a < n && (!each[a] || ++pick[a] == (int)each[a]->length)) { if (each[a]) pick[a] = 0; a++; }
+                    if (a == n) break;
+                }
             }
         }
-        if (rival) fail(r->line, "two words read this equally well: %s:%d and %s:%d", winner->line->file, winner->line->number, rival->line->file, rival->line->number);
-        if (chosen) return chosen;
     }
-    return NULL;
 }
-#undef AS
-
-static Node *simple(Reading *r, int from, int to) {
+/* a literal, a name, NAME[K]..., (...) or [...]: or nothing */
+static void simple(Reading *r, int from, int to, List *out) {
     Token *token = &r->tokens.at[from];
     if (to - from == 1) {
-        if (token->kind == NUMBER) return node(strchr(token->text, '.') ? REAL : INTEGER, token->text, 0);
-        if (token->kind == STRING) return node(STRING_VALUE, token->text, 0);
-        if (token->kind == WORD && variable_of(r, token->text) >= 0) {
-            Node *n = node(VARIABLE, token->text, 0);
-            n->variable = variable_of(r, token->text);
-            return n;
-        }
+        if (token->kind == NUMBER) push(out, simple_alt(r, from, to, strchr(token->text, '.') ? REAL : INTEGER, strchr(token->text, '.') ? FLOAT : INT));
+        if (token->kind == STRING) push(out, simple_alt(r, from, to, STRING_VALUE, TEXT));
+        if (token->kind == WORD && variable_of(r, token->text) >= 0) push(out, simple_alt(r, from, to, VARIABLE, ANY));
+        if (out->length) return;
     }
     if (to - from >= 4 && is(r->tokens.at[from + 1], "[") && is(r->tokens.at[to - 1], "]")) {
         Node *n = indexed(r, from, to);
-        if (n) return n;
+        if (n) {
+            Alt *alt = simple_alt(r, from, to, CALL, ANY);
+            alt->made = n;
+            push(out, alt);
+            return;
+        }
     }
-    if (to - from >= 2 && is(*token, "(") && is(r->tokens.at[to - 1], ")") && balanced(r, from + 1, to - 1))
-        return expression(r, from + 1, to - 1);
+    if (to - from >= 2 && is(*token, "(") && is(r->tokens.at[to - 1], ")") && balanced(r, from + 1, to - 1)) {
+        List *inner = readings(r, from + 1, to - 1);
+        for (size_t i = 0; i < inner->length; i++) {
+            Alt *alt = take(sizeof *alt);
+            *alt = *(Alt *)inner->at[i];
+            alt->paren = true;
+            alt->pretty = form("(%s)", alt->pretty);
+            push(out, alt);
+        }
+        return;
+    }
     if (to - from >= 2 && is(*token, "[") && is(r->tokens.at[to - 1], "]") && balanced(r, from + 1, to - 1)) {
-        List items = {0};
+        Alt *list = simple_alt(r, from, to, LIST_VALUE, LIST);
+        Text canon = {0}, pretty = {0};
+        add(&canon, "["), add(&pretty, "[");
         for (int start = from + 1, at = start, depth = 0; to - from > 2 && at < to; at++) {
             depth += step(r->tokens.at[at]);
             if (at < to - 1 && (depth || !is(r->tokens.at[at], ","))) continue;
-            Node *item = at > start ? expression(r, start, at) : NULL;
-            if (!item) return NULL;
-            push(&items, item);
+            Node *item = at > start ? expression(r, start, at) : NULL; /* each item is read alone */
+            if (!item) return;
+            Alt *one = simple_alt(r, start, at, CALL, ANY);
+            one->made = item;
+            push(&list->items, one);
+            add(&canon, "%s%s", start > from + 1 ? "," : "", span_text(r, start, at));
+            add(&pretty, "%s%s", start > from + 1 ? ", " : "", span_text(r, start, at));
             start = at + 1;
         }
-        Node *n = node(LIST_VALUE, NULL, items.length);
-        if (items.length) memcpy(n->at, items.at, items.length * sizeof *n->at);
-        return n;
+        add(&canon, "]"), add(&pretty, "]");
+        list->canon = canon.at, list->pretty = pretty.at;
+        push(out, list);
     }
-    return NULL;
 }
-
-static Node *expression(Reading *r, int from, int to) {
-    if (from >= to) return NULL;
+static List *readings(Reading *r, int from, int to) {
     size_t key = (size_t)from * (r->tokens.length + 1) + to;
-    if (!r->done[key]) {
-        r->done[key] = 1;
-        Node *n = simple(r, from, to);
-        r->memo[key] = n ? n : phrase(r, from, to, false);
-        if (r->memo[key] && !r->memo[key]->to) r->memo[key]->from = from, r->memo[key]->to = to;
+    if (r->done[key]) return r->memo[key];
+    r->done[key] = 1;
+    List *out = r->memo[key] = take(sizeof(List));
+    if (from >= to) return out;
+    simple(r, from, to, out);
+    if (out->length) return out;
+    /* a comma closes all that came before it, as far as it can: the last one at the top of this part */
+    int comma = -1;
+    for (int i = from, depth = 0; i < to; i++) {
+        depth += step(r->tokens.at[i]);
+        if (!depth && is(r->tokens.at[i], ",")) comma = i;
     }
-    return r->memo[key];
+    if (comma > from) phrases(r, from, to, false, comma, out);
+    if (!out->length) phrases(r, from, to, false, -1, out);
+    return out;
+}
+static Node *built(Reading *r, Alt *alt) {
+    if (alt->made) {
+        if (!alt->made->to) alt->made->from = alt->from, alt->made->to = alt->to;
+        return alt->made;
+    }
+    Node *n;
+    if (!alt->word) {
+        if (alt->what == LIST_VALUE) {
+            n = node(LIST_VALUE, NULL, alt->items.length);
+            for (size_t i = 0; i < alt->items.length; i++) n->at[i] = built(r, alt->items.at[i]);
+        } else {
+            n = node(alt->what, alt->text, 0);
+            if (alt->what == VARIABLE) n->variable = variable_of(r, alt->text);
+        }
+    } else {
+        n = node(alt->what, NULL, alt->word->takes);
+        for (int i = 0; i < alt->word->takes; i++) n->at[i] = alt->at[i] ? built(r, alt->at[i]) : NULL;
+        const char *clash;
+        as_seen(r->line->source, alt->word, &clash);
+        if (clash) fail(r->line, "%s change a word of this line differently (%s:%d): change it in this file to choose", clash, strrchr(alt->word->line->file, '/') ? strrchr(alt->word->line->file, '/') + 1 : alt->word->line->file, alt->word->line->number);
+        n->word = alt->word->written ? made_for(r, alt->word, n->at) : alt->word;
+        n->naming = alt->naming;
+    }
+    n->from = alt->from, n->to = alt->to;
+    return n;
+}
+/* the first words where two readings of the same grouping differ */
+static bool unlike(Alt **a, Alt **b) {
+    if ((*a)->word != (*b)->word) return true;
+    if (!(*a)->word) return false;
+    for (int i = 0; i < (*a)->word->takes; i++) {
+        Alt *x = (*a)->at[i], *y = (*b)->at[i];
+        if (x && y && unlike(&x, &y)) { *a = x, *b = y; return true; }
+    }
+    return false;
+}
+/* the one reading among these; NULL for none; an error for two */
+static Node *chosen(Reading *r, List *found) {
+    if (!found->length) return NULL;
+    if (found->length > 1 && loose != 2) {
+        Alt *a = found->at[0], *b = found->at[1];
+        if (!strcmp(a->pretty, b->pretty)) unlike(&a, &b);
+        if (!strcmp(a->pretty, b->pretty) && a->word && b->word && a->word != b->word)
+            fail(r->line, "two words read this equally well: %s:%d and %s:%d", a->word->line->file, a->word->line->number, b->word->line->file, b->word->line->number);
+        fail(r->line, "this line reads two ways: %s, and %s. Say which with brackets, a comma, or a name for a part", a->pretty, b->pretty);
+    }
+    return built(r, found->at[0]);
+}
+static Node *expression(Reading *r, int from, int to) { return chosen(r, readings(r, from, to)); }
+/* the lines below a line that is not a question: a word that runs them */
+static Node *phrase(Reading *r, int from, int to, bool block) {
+    List found = {0};
+    phrases(r, from, to, block, -1, &found);
+    return chosen(r, &found);
 }
 
 /* the names a body sets: wherever a line, or what follows a `:`, starts like a word that sets one */
@@ -442,6 +735,9 @@ static List statements(Program *program, List *lines, Scope *scope) {
         }
         int to = r.tokens.length - statement->question;
         if (!statement->node && !statement->question && line->below.length && expression(&r, 0, to)) fail(line, "only a loop or a question has lines under it");
+        for (loose = 1; !statement->node && loose <= 2; loose++) r = read_whole(program, scope, line, statement);
+        if (loose == 3 && statement->node) in_place(line, statement->node, !statement->question), statement->node = NULL; /* says where steps go */
+        loose = 0;
         if (!statement->node) fail(line, "cannot read this line: no word fits it, or it uses a name that is never set");
         in_place(line, statement->node, !statement->question);
         if (line->below.length) {

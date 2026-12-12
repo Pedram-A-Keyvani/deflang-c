@@ -1,6 +1,8 @@
 use lib/flags
 use lib/console
+use lib/forms
 use lib/math
+use lib/joined
 use lib/tables
 use lib/logic
 use lib/kernel as self
@@ -11,25 +13,31 @@ language describe
     hook define WORD
         WORD["does"] is "def"
         WORD["reads"] is "words"
-        WORD["leftward"] is true
+language describe naming
+    hook define WORD
+        WORD["does"] is "def"
+        WORD["reads"] is "words"
+        WORD["naming"] is true
 language describe alongside
     hook define WORD
         WORD["does"] is "def"
         WORD["reads"] is "words"
-        WORD["leftward"] is true
-        WORD["level"] is self["last word"]["level"]
+        WORD["naming"] is self["last word"]["naming"]
 flag shouted
     words shouted NAMES
     hook define WORD
         add "NAMES" to WORD["literal"]
 
-describe[level 4] FIRST minus SECOND
-    FIRST - SECOND
-// on the level of minus, so a line is read from the left; without it this says 5
-describe alongside FIRST plus SECOND
-    FIRST + SECOND
+describe naming NAME named
+    NAME
+// names what it gives, as the word before it does
+describe alongside NAME shouted
+    NAME "!"
 describe[shouted LOUDLY] NUMBER LOUDLY
     NUMBER * 10
 
-say 10 minus 2 plus 3
+x is 0
+x named
+x shouted
+say x
 say 4 LOUDLY

@@ -34,8 +34,6 @@ typedef struct Source {
     const char *wrote; /* what its own lines put in the kernel's tables, as records */
     List takes;        /* of Take: the shared names it took, `use NAME from FILE` */
     List changes;      /* of Change: what its own lines changed about words */
-    List order;        /* of Seen: the words as its lines have them, when changes reach it */
-    long built;        /* the version of the words `order` was made from */
 } Source;
 typedef enum { WORD, NUMBER, STRING, MARK } Kind;
 typedef struct { Kind kind; const char *text; int at, length; } Token; /* at: where it starts in the line */
@@ -55,16 +53,15 @@ typedef struct {
     BodyKind reads;
     List patterns; /* of Tokens */
     Line *line;    /* its header: the body is below it */
-    int level;     /* in thousandths: a line is split by the lowest level first; LAST_LEVEL: none */
     int takes;     /* A0, A1, ... */
     bool naming;   /* A0 is the name of a variable, which gets what the word gives */
     bool blocks;   /* the lines below it can be its last argument */
-    bool leftward; /* a phrase that begins with an argument groups from the left: a - b - c */
     unsigned written; /* a bit for each argument taken as written: (A1 as written) */
     const char *values; /* a made word: what was written */
     const char *language; /* the one it was defined in */
     const char *names[8]; /* what the arguments are called: A0, A1, ... or words in capitals */
     List literal;  /* of char: words in capitals that are part of the phrase, not arguments */
+    List inside;   /* of char: words whose phrases this one goes inside, where kinds cannot tell (hundred inside thousand) */
     List versions; /* of Version, for CCODE */
     Answers answers; /* a question the compiler can answer itself, */
     unsigned asks;   /* ASKS_KIND: yes when A0 is one of these kinds */
@@ -74,7 +71,7 @@ typedef struct {
     List headers;  /* of Line: where each phrase is written */
 } Word;
 typedef struct {
-    List words;  /* of Word, lowest level first */
+    List words;  /* of Word, in the order they are defined */
     List shared; /* of Line: C that a library's words share */
     List main;   /* of Line: the program's own lines */
     const char *app;   /* what the app was called on the command line, for what to run to fix it */
@@ -86,8 +83,6 @@ typedef struct {
     List globals;      /* of Global */
     struct Source *top; /* the file that was asked for */
 } Program;
-#define LAST_LEVEL 1000000000 /* a word that says no level: split after every other */
-const char *level_text(int level); /* as written, `2.5`; empty for none */
 /* a name that words share while the app runs: one C variable */
 typedef struct { const char *name; struct Source *home; unsigned kinds; int number; bool set_by_words; } Global;
 Program *load(const char *file, const char *app);
@@ -101,7 +96,7 @@ Program *load_all(void); /* every library of every package, to say which one a l
 typedef struct Hook {
     Program *program;
     Line *line;          /* the header of a word, or the line of a statement */
-    Word *word;          /* the word being made (a new one, with no level); NULL for a statement */
+    Word *word;          /* the word being made (a new one); NULL for a statement */
     Word *before;        /* the word made before it, or NULL */
     const char *phrase;  /* a word's phrase as written, after its modifiers and language; a hook may change it */
     const char *args[8]; /* what the names in capitals of a flag's or statement's `words` took, in order */
@@ -121,12 +116,8 @@ const char *reaching(const char *text, const char *name);
 bool sees(const Line *line, const Word *word); /* whether the word reads the line */
 
 /* views.c: `self` as a file has it, over `under`'s (the file of a word the lines come from) */
-typedef enum { FACT_LEVEL, FACT_NAMING, FACT_LEFTWARD, FACT_BLOCKS, FACTS } Fact;
+typedef enum { FACT_NAMING, FACT_BLOCKS, FACTS } Fact;
 typedef struct { Word *word; Fact fact; int value; } Change;
-/* a word as a file's lines have it; `clash` says two used files changed it differently */
-typedef struct { Word *word; Word as; const char *clash; } Seen;
-/* the words as the file has them, loosest first, or NULL when no change reaches it */
-const List *words_seen(Program *program, Source *source);
 Word as_seen(const Source *source, const Word *word, const char **clash);
 int fact_of(const Word *word, Fact fact);
 const char *self_view(const Line *where, const List *lines, const Source *file, const Source *under);

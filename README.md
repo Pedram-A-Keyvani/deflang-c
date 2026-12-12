@@ -72,28 +72,31 @@ with its own words, whatever the program loads. A line that wants a word from el
 which: ``cannot read this line without `use lib/math` ``.
 
 The same goes for the words a file is *written* with: a file that defines words says
-`use lib/languages`, and `lib/modifiers`, `statements` or `flags` for `naming`, `cshared` or `[a question]`.
+`use lib/languages`, and `lib/modifiers`, `statements` or `flags` for `naming`, `cshared` or `[inside ...]`.
 
 ### How a line is grouped
 
-Each word says what it is read as, and a line is split by its loosest word first:
+A word says nothing about how it groups. A line is read every way its words could group it, and the
+reading is the one way where each word gets what it takes, in the shape its words have:
 
-| Read as | Words of deflang-lib |
-|---|---|
-| `[a line]` | `NAME is VALUE`, `for each ITEM in ITEMS`, `ACTION when QUESTION` |
-| `[a step]` | `say`, `give`, `fail with`, `VALUE if QUESTION otherwise OTHER`, `both`, `either`, `not`, text next to text |
-| `[a question]` | `=`, `<`, `contains`, `is between`, `has`, `at`, `rounded` |
-| `[a sum]` | `+`, `-` |
-| `[a product]` | `*`, `/` |
-| a phrase | any word that says none of these: `count of LIST`, and the words a program defines |
+1. A truth goes where a question is asked (`both`, `if`, `when`, a `given bool` place) or to a step,
+   unless it is one word or in brackets. `+ - * /` take numbers.
+2. `VALUE if QUESTION otherwise OTHER` takes whole sides, and `both`, `either` and `not` whole
+   questions: `say both total > 2 and total < 9` is `say (both (total > 2) and (total < 9))`.
+3. Signs and comparisons join whole phrases, `* /` before `+ -`, from the left:
+   `say count of names + 1 > 2` is `say (((count of names) + 1) > 2)`, and `2 + 3 * 4 - 1` is `(2 + (3 * 4)) - 1`.
+4. A phrase that starts with a word takes all that follows it (`say "total: " total` is
+   `say ("total: " total)`, `twice 1 plus 2` is `twice (1 plus 2)`); one with places at both ends reads
+   from the left (`1 plus 2 minus 3` is `(1 plus 2) minus 3`).
+5. Where the kinds cannot tell, a word says what it goes inside: number-words has
+   `COUNT hundred [inside thousand million billion]`, so `two thousand three hundred` is `two thousand (three hundred)`.
+6. A comma closes all that came before it, as far as it can: `total / 3 rounded to 1 place` is
+   `total / (3 rounded to 1 place)`, and `total / 3, rounded to 1 place` is `(total / 3), rounded to 1 place`.
 
-So `say count of names + 1 > 2` is `say (((count of names) + 1) > 2)`. Brackets and commas group a line,
-so no phrase has `(`, `)`, `[`, `]` or `,`; nor `:`, which puts a loop's lines after it (only the kernel's loops have it). Words read as the same
-go from the left (`a - b - c` is `(a - b) - c`), but a word that starts where its part of the
-line starts takes all that follows (`say "total: " total` is `say ("total: " total)`). `[level 4.5]` puts a word
-between these, for a library that needs another place. `deflang words` says what each word is
-read as, and `deflang read` shows each line grouped. When a word is given what it does not take,
-the error shows the grouping too:
+Brackets and commas group a line, so no phrase has `(`, `)`, `[`, `]` or `,`; nor `:`, which puts a
+loop's lines after it (only the kernel's loops have it). A line that still reads two ways is an error
+that shows both, to be said with brackets, a comma, or a name for a part. `deflang read` shows each
+line grouped. When a word is given what it does not take, the error shows the grouping too:
 
 ```
 shop.def, line 6: `count of ITEMS` does not take a whole number
@@ -174,9 +177,9 @@ the kernel runs while it reads the library, and that can read and change anythin
 about the word or line. A library, or a program, declares its own the same way:
 
 ```
-modifier alongside              // on the level of the word before
+modifier alongside              // naming, as the word before is
     hook define
-        if (self->before) self->word->level = self->before->level;   // in thousandths
+        if (self->before) self->word->naming = self->before->naming;
 
 statement shout
     words shout WORDS           // a whole line: shout hello
@@ -192,25 +195,24 @@ statement shout
 | `hook line` | a statement: runs when its line is read |
 
 A hook is the body of `void hook(Hook *self)`, written against [src/deflang.h](src/deflang.h): the
-word being made (`level`, `naming`, `blocks`, `leftward`, `does`, `reads`, `versions`), the word
+word being made (`takes`, `naming`, `blocks`, `inside`, `does`, `reads`, `versions`), the word
 before it, its phrase, its lines, what `words` took, lines to read in its place (`replace`), and
 every function of the kernel. The C of a library's hooks is compiled once, with `gcc`, into
 `~/.cache/deflang` (or `DEFLANG_CACHE`), named by a hash of the C and of `deflang.h`; a library
 whose hooks have not changed costs a `dlopen`, a few milliseconds.
 
 A `hook define` can be def-lang instead: `hook define WORD`, with WORD the table of the word being
-made (`level`, `naming`, `blocks`, `leftward`, `does`, `reads`, `literal`) and the names in capitals of
-`words` what they took. Lines that only set a fact, like `WORD["level"] is LEVEL`, the kernel does itself, so a
+made (`naming`, `blocks`, `does`, `reads`, `literal`, `inside`) and the names in capitals of
+`words` what they took. Lines that only set a fact, like `WORD["naming"] is true`, the kernel does itself, so a
 library's own entries can be written so; anything else runs while compiling, in a file that uses
 the kernel, and may read `self`:
 
 ```
-language describe alongside       // a def on the level of the word before
+language describe alongside       // a def that names, as the word before does
     hook define WORD
         WORD["does"] is "def"
         WORD["reads"] is "words"
-        WORD["leftward"] is true
-        WORD["level"] is self["last word"]["level"]
+        WORD["naming"] is self["last word"]["naming"]
 ```
 
 A statement's `hook line LINE` sets facts of its line the same way: `shared c` (its lines below are
@@ -265,7 +267,7 @@ makes one, and the files that use it. The library whose word it is reads its own
 
 | In `self` | What it is | Changing it |
 |---|---|---|
-| `["words"][PHRASE]` | every word: `level`, `naming`, `leftward`, `blocks`, `language` | changes the first four |
+| `["words"][PHRASE]` | every word: `naming`, `blocks`, `language` | changes the first two |
 | `["modifiers"]`, `["languages"]`, `["statements"]`, `["flags"]` | the entries, by name | a new name set to an existing one is another name for it |
 | `["last word"]` | the word defined last | no effect |
 | `["definition"]` | in a modifier, the word being made (its argument) | changes it |
@@ -286,12 +288,12 @@ say 5 km in meters          // the app multiplies by 1000
 ```
 
 A def-lang word of the form `NAME (DEFINITION as written)` that speaks of `self` is also a modifier: in
-front of a definition it runs while compiling, with DEFINITION the table of what is being made (`level`,
-`naming`), and `self["last word"]["level"]` the level of the word before:
+front of a definition it runs while compiling, with DEFINITION the table of what is being made
+(`naming`, `blocks`), and `self["last word"]` the word before:
 
 ```
 def alongside (DEFINITION as written)
-    DEFINITION["level"] is self["last word"]["level"]
+    DEFINITION["naming"] is self["last word"]["naming"]
 ```
 
 Brackets read and set tables while the app runs too: `prices["tea"] is 3`. What runs while

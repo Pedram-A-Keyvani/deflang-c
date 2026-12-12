@@ -11,4 +11,4 @@ def AMOUNT (UNIT as written) in meters
     AMOUNT * language["units"][UNIT]
 
 def alongside (DEFINITION as written)
-    DEFINITION["level"] is language["last word"]["level"]
+    DEFINITION["naming"] is language["last word"]["naming"]

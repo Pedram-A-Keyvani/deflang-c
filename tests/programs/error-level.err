@@ -1,2 +1,0 @@
-error-level.def, line 5: a level is a number, like `[level 4.5]`; or say what the word is read as: `[a line]`, `[a step]`, `[a question]`, `[a sum]` or `[a product]`
-    def ONE doubled

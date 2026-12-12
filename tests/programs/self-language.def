@@ -16,9 +16,6 @@ def A0 minus A1
 
 say 1 plus 2 minus 3
 
-// the words are in self: put minus on the level of plus, and the line is read from the left
-self["words"]["A0 minus A1"]["level"] is self["words"]["A0 plus A1"]["level"]
-
 // the entries are too: another name for a modifier of the library
 self["modifiers"]["next to"] is self["modifiers"]["naming"]
 

@@ -106,6 +106,8 @@ for e in examples:
     if e[4] is None:
         continue
     one, why, ok = run(['say %s' % e[2]])
+    if not ok and 'cannot read this line' in why:  # a step, which gives nothing to say
+        one, why, ok = run([e[2]])
     if ok or e[4] not in why:
         failed += 1
         print('FAILED %s, line %d: %s\n    should fail with "%s", but %s' % (

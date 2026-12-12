@@ -1,0 +1,10 @@
+// Number words: a word says what it goes inside, where the kinds cannot tell (hundred inside thousand).
+use lib/console
+use lib/number-words
+
+say two thousand three hundred
+say one million two hundred thousand five
+say nine hundred ninety nine thousand nine hundred ninety nine
+say three billion forty million six
+say one hundred and five
+say two thousand twenty six

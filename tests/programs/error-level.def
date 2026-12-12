@@ -1,6 +1,0 @@
-use lib/languages
-use lib/flags
-use lib/console
-
-def[level high] ONE doubled
-    ONE * 2
