@@ -1,2 +1,4 @@
 error-unknown.def, line 3: cannot read this line: no word fits it, or it uses a name that is never set
     say nothing here
+    did you mean one of these? (`deflang find "..."` looks for more)
+      VALUE is nothing                         kinds.def:50  use lib/kinds

@@ -39,6 +39,7 @@ typedef enum { WORD, NUMBER, STRING, MARK } Kind;
 typedef struct { Kind kind; const char *text; int at, length; } Token; /* at: where it starts in the line */
 typedef struct { Token *at; int length; } Tokens;
 _Noreturn void fail(const Line *line, const char *format, ...) __attribute__((format(printf, 2, 3)));
+void note(const char *text); /* what `fail` says after the line, once: help for fixing it */
 List read_file(const char *path); /* the lines of level 0 */
 Tokens tokens_of(const Line *line, const char *text);
 
@@ -90,6 +91,7 @@ Program *load(const char *file, const char *app);
 /* writes every phrase the file's lines are read with: tabbed for a tool, else to be read */
 void list_words(Program *program, bool tabbed);
 Program *load_all(void); /* every library of every package, to say which one a line wants */
+const char *phrase_text(const Word *word, size_t k); /* the k-th phrase of a word, as written */
 
 /* hooks: C that an entry (`language`, `modifier`, `statement`, `flag`) of a library runs while
  * the library is read. The libraries' C is compiled once and kept (hooks.c); it sees the kernel
@@ -177,6 +179,11 @@ int combinations(const Kinds *given, int count);                   /* of one kin
 void combination(const Kinds *given, int count, int n, Kinds *one); /* the n-th of them */
 char *report(const Types *types); /* what was worked out, to be read */
 #define MOST 16 /* more combinations than this share one function that takes anything */
+
+/* find.c: `deflang find`, and the phrases a line that nothing reads may have meant */
+void find_words(Program *program, const char *query);
+void index_words(Program *program); /* every phrase of the libraries, as a page to read */
+const char *suggest(Program *program, const Line *line); /* "" when nothing is close */
 
 /* emit.c */
 char *translate(Program *program);

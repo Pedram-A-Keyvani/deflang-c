@@ -10,10 +10,14 @@
 #define DEEPEST 40
 #define LONGEST 200 /* tokens in a line */
 
+static const char *after; /* set by `note` */
+void note(const char *text) { after = text; }
+
 _Noreturn void fail(const Line *line, const char *format, ...) {
     if (line) fprintf(stderr, "%s, line %d: ", line->file, line->number);
     va_list rest; va_start(rest, format); vfprintf(stderr, format, rest); va_end(rest);
     if (line) fprintf(stderr, "\n    %s", line->text);
+    if (after) fprintf(stderr, "\n%s", after);
     fputc('\n', stderr);
     exit(1);
 }

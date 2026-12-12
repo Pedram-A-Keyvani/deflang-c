@@ -508,6 +508,7 @@ static const char *phrase_of(const Word *word, const Tokens *pattern) {
     for (int t = 0, n; t < pattern->length; t++) add(&said, "%s%s", t ? " " : "", pattern->at[t].kind == WORD && is_slot(pattern->at[t].text, &n) ? word->names[n] : pattern->at[t].text);
     return said.at;
 }
+const char *phrase_text(const Word *word, size_t k) { return phrase_of(word, word->patterns.at[k]); }
 /* what a word does, and how its body is read, as a hook in def-lang names them */
 static const char *const DOES[] = {"def", "c", "set", "choose", "each", "repeat", "while", "rule"}, *const READS[] = {"nothing", "words", "versions"};
 static void facts(Text *out, int depth, const Source *source, const Word *original, bool made) {

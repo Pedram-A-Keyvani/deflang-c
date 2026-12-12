@@ -738,7 +738,11 @@ static List statements(Program *program, List *lines, Scope *scope) {
         for (loose = 1; !statement->node && loose <= 2; loose++) r = read_whole(program, scope, line, statement);
         if (loose == 3 && statement->node) in_place(line, statement->node, !statement->question), statement->node = NULL; /* says where steps go */
         loose = 0;
-        if (!statement->node) fail(line, "cannot read this line: no word fits it, or it uses a name that is never set");
+        if (!statement->node) {
+            const char *close = suggest(program, line);
+            if (*close) note(copy(close, strlen(close) - 1));
+            fail(line, "cannot read this line: no word fits it, or it uses a name that is never set");
+        }
         in_place(line, statement->node, !statement->question);
         if (line->below.length) {
             List below = statements(program, &line->below, scope);

@@ -1,0 +1,7 @@
+use lib/languages
+use lib/console
+use lib/lists
+use lib/forms
+
+nums is [1, 2, 3]
+say summ of nums

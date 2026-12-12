@@ -60,7 +60,7 @@ int main(int count, char **arguments) {
      * and then it is the package in the current folder */
     static const struct { const char *name; int arguments; bool optional; const char *usage; } commands[] = {
         {"run", 3, true, "run [PROGRAM]"}, {"build", 4, false, "build PROGRAM OUTPUT"}, {"c", 3, true, "c [PROGRAM]"}, {"kinds", 3, true, "kinds [PROGRAM]"},
-        {"words", 3, true, "words [PROGRAM]"}, {"read", 3, true, "read [PROGRAM]"}, {"check", 3, true, "check [PROGRAM]"}, {"new", 3, false, "new FOLDER"}, {"add", 4, false, "add PROGRAM PACKAGE[@VERSION] [--as NAME]"},
+        {"words", 3, true, "words [PROGRAM]"}, {"find", 4, true, "find QUERY [PROGRAM]"}, {"index", 3, true, "index [PROGRAM]"}, {"read", 3, true, "read [PROGRAM]"}, {"check", 3, true, "check [PROGRAM]"}, {"new", 3, false, "new FOLDER"}, {"add", 4, false, "add PROGRAM PACKAGE[@VERSION] [--as NAME]"},
         {"remove", 4, false, "remove PROGRAM PACKAGE"}, {"install", 3, true, "install [PROGRAM]"}, {"list", 3, true, "list [PROGRAM]"}};
     size_t chosen = sizeof commands / sizeof *commands;
     for (size_t i = 0; count > 1 && i < chosen; i++)
@@ -74,7 +74,8 @@ int main(int count, char **arguments) {
         for (size_t i = 0; i < sizeof commands / sizeof *commands; i++) fprintf(stderr, "%s deflang %s\n", i ? "      " : "", commands[i].usage);
         return 2;
     }
-    const char *app = left_out ? "." : arguments[2], *path = app;
+    bool finding = known && !strcmp(commands[chosen].name, "find");
+    const char *app = left_out ? "." : arguments[finding ? 3 : 2], *path = app;
     struct stat found;
     bool package = !stat(path, &found) && S_ISDIR(found.st_mode); /* a folder means the package in it */
     const char *command = arguments[1];
@@ -96,6 +97,14 @@ int main(int count, char **arguments) {
         return fflush(stdout) != 0;
     }
     Program *program = load(path, app);
+    if (!strcmp(arguments[1], "index")) {
+        index_words(program);
+        return fflush(stdout) != 0;
+    }
+    if (finding) {
+        find_words(program, arguments[2]);
+        return fflush(stdout) != 0;
+    }
     if (!strcmp(arguments[1], "words")) {
         list_words(program, count > 3 && !strcmp(arguments[3], "--tabs"));
         return fflush(stdout) != 0;
