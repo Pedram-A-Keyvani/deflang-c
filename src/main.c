@@ -60,7 +60,7 @@ int main(int count, char **arguments) {
      * and then it is the package in the current folder */
     static const struct { const char *name; int arguments; bool optional; const char *usage; } commands[] = {
         {"run", 3, true, "run [PROGRAM]"}, {"build", 4, false, "build PROGRAM OUTPUT"}, {"c", 3, true, "c [PROGRAM]"}, {"kinds", 3, true, "kinds [PROGRAM]"},
-        {"words", 3, true, "words [PROGRAM]"}, {"read", 3, true, "read [PROGRAM]"}, {"new", 3, false, "new FOLDER"}, {"add", 4, false, "add PROGRAM PACKAGE[@VERSION] [--as NAME]"},
+        {"words", 3, true, "words [PROGRAM]"}, {"read", 3, true, "read [PROGRAM]"}, {"check", 3, true, "check [PROGRAM]"}, {"new", 3, false, "new FOLDER"}, {"add", 4, false, "add PROGRAM PACKAGE[@VERSION] [--as NAME]"},
         {"remove", 4, false, "remove PROGRAM PACKAGE"}, {"install", 3, true, "install [PROGRAM]"}, {"list", 3, true, "list [PROGRAM]"}};
     size_t chosen = sizeof commands / sizeof *commands;
     for (size_t i = 0; count > 1 && i < chosen; i++)
@@ -103,6 +103,10 @@ int main(int count, char **arguments) {
     if (!strcmp(arguments[1], "read")) {
         show_reading(program);
         return fflush(stdout) != 0;
+    }
+    if (!strcmp(arguments[1], "check")) {
+        int status = check_program(program);
+        return fflush(stdout) != 0 || status;
     }
     if (!strcmp(arguments[1], "kinds")) return fputs(report(work_out(program)), stdout) < 0;
     const char *c = translate(program);

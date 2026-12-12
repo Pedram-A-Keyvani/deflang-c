@@ -157,7 +157,9 @@ Types *work_out(Program *program);
 Body *read_all(Program *program); /* reads every body; gives the program's own */
 /* show.c */
 void show_reading(Program *program);
-const char *read_as(const Program *program, const Line *line, const Node *node); /* the line grouped, when it has two groups or more */
+const char *read_as(const Program *program, const Line *line, const Node *node);
+/* check.c: `deflang check`, what could be cleaner in the program's own words; 1 when there is something */
+int check_program(Program *program); /* the line grouped, when it has two groups or more */
 bool is_template(const Word *word); /* takes words as written and speaks of self: read for each use */
 Kinds kinds_of(const Instance *instance, const Node *node);
 bool reaches_def(const List *statements); /* whether the lines, or those below them, call a def-lang word */

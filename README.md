@@ -35,6 +35,7 @@ Every command is `deflang COMMAND PROGRAM`. PROGRAM is a `.def` file, or a folde
 | `deflang kinds PROGRAM` | shows the kinds of value it worked out |
 | `deflang words PROGRAM` | lists every phrase its lines are read with, and where it is |
 | `deflang read PROGRAM` | shows how each line is grouped, for the editor |
+| `deflang check PROGRAM` | says what could be cleaner in the words the program defines (see [Clean words](#clean-words)) |
 | `deflang new FOLDER` | makes a folder with a `package.txt` and the file it starts in |
 | `deflang add PROGRAM PACKAGE[@VERSION]` | adds a package to the app |
 | `deflang remove PROGRAM PACKAGE` | takes a package off the app |
@@ -103,6 +104,26 @@ shop.def, line 6: `count of ITEMS` does not take a whole number
     say count of 2 + 1
     read as: say ((count of 2) + 1)
 ```
+
+### Clean words
+
+A word is either **vocabulary**, about the subject and said again and again (`the total of HAND`,
+`paid AMOUNT saying MESSAGE`), or a **step** of the job, said once so that the line using it reads
+like a sentence (`the dealer plays HAND from DECK`). Each is short. A word sees only what it is
+given, so a step that takes many things is carrying the state of the job around: give it one table
+of them, or let it do less. `deflang check` looks at the words in the program's own files, not
+its packages', and says:
+
+| Finding | Why |
+|---|---|
+| a word is not used | nothing says it |
+| a word used once takes more than 2 things | a step carrying state around |
+| a phrase has more than 6 words | hard to say |
+| 2 lines or more come again, in the same order | a word not written yet |
+
+Each finding is `FILE:LINE: what`, and the exit status is 1 when there is one. Moving lines into a
+word should cost the app nothing: def words are compiled for the kinds they are given, and C words
+are `static inline` (with `+` written as a def-lang word, the benchmarks stayed within 2%).
 
 ### What `use` finds
 
